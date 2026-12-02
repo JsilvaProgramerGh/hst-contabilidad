@@ -1,8 +1,9 @@
 import { decimalInput } from './decimal-input';
 import { validatePriceRecord, type PriceRecord } from './product-pricing';
+import { sourceSchema, type InvoiceSource } from './invoice-import';
 
 export type SaleExpense = { id:string; description:string; supplier:string; reference:string; net:number|null; vat:number|null; credit:number|null };
-export type SaleAnalysis = {id:string; invoice:string; purchase_order:string; customer:string; dated:string; stage:'prevista'|'realizada'; notes:string; lines:PriceRecord[]; expenses:SaleExpense[]};
+export type SaleAnalysis = {id:string; invoice:string; purchase_order:string; customer:string; dated:string; stage:'prevista'|'realizada'; notes:string; lines:PriceRecord[]; expenses:SaleExpense[];sources?:InvoiceSource[]};
 export const rounded = (n:number) => Math.round((n+Number.EPSILON)*100)/100;
 const sum = (values:(number|null)[]) => values.includes(null) ? null : rounded((values as number[]).reduce((a,b)=>a+b,0));
 const add = (...values:(number|null)[]) => sum(values);
@@ -64,5 +65,7 @@ export function validateSaleAnalysis(value:unknown):SaleAnalysis {
     return {id:String(r.id),description:String(r.description).trim().slice(0,400),supplier:String(r.supplier??'').trim().slice(0,400),reference:String(r.reference??'').trim().slice(0,400),net:amount('net'),vat:amount('vat'),credit};
   });
   if(new Set(expenses.map(e=>e.id)).size!==expenses.length)throw new Error('Hay gastos duplicados.');
-  return {id:text('id'),invoice:text('invoice'),purchase_order:text('purchase_order'),customer:text('customer'),dated,stage,notes:text('notes',4000),lines,expenses};
+  if(input.sources!==undefined&&(!Array.isArray(input.sources)||input.sources.length>20))throw new Error('Se admiten hasta 20 comprobantes por venta.');
+  const sources=(input.sources as unknown[]|undefined)?.map(s=>sourceSchema.parse(s))||[];
+  return {id:text('id'),invoice:text('invoice'),purchase_order:text('purchase_order'),customer:text('customer'),dated,stage,notes:text('notes',4000),lines,expenses,sources};
 }

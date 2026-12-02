@@ -55,12 +55,21 @@ export function saleCostPDF(analysis:SaleAnalysis) {
     ['IVA de productos comprados y gastos registrados',money(totals.inputVAT)],['Crédito IVA elegible de compras y gastos',money(totals.credit)],
     ['IVA de los productos vendidos',money(totals.outputVAT)],['Diferencia estimada: IVA de venta menos crédito elegible',money(totals.vatBalance)],
   ],columnStyles:{1:{cellWidth:45,halign:'right'}},foot:[['Saldo positivo: por cubrir. Saldo negativo: crédito estimado.','']],showFoot:'lastPage',footStyles:{fillColor:teal,textColor:'#ffffff',fontSize:8}});y=after();
+  if(analysis.sources?.length){
+    title('Comprobantes usados como referencia');
+    autoTable(doc,{...base,startY:y,head:[['Tipo / comprobante','Emisor / RUC','Subtotal','IVA completo','Total']],body:analysis.sources.map(s=>[
+      `${s.mode} · ${s.document.number||'sin número'}\n${s.document.issued||'sin fecha'}\n${s.fileName}`,
+      `${s.document.issuer.name||'No leído'}\nRUC: ${s.document.issuer.ruc||'No leído'}`,
+      money(s.document.subtotal),money(s.document.vatTotal),money(s.document.total),
+    ]),columnStyles:{0:{cellWidth:52},1:{cellWidth:55},2:{cellWidth:25,halign:'right'},3:{cellWidth:25,halign:'right'},4:{cellWidth:25,halign:'right'}}});y=after();
+  }
   title('Cómo interpretar este informe');
   const notes=[
     'Ganancia = venta sin IVA - costos de productos - gastos asignados. No equivale al dinero cobrado ni al efectivo disponible.',
     'El aumento compara precio de compra y precio de venta. El margen indica qué parte de la venta queda como ganancia.',
     'Los costos corresponden a la cantidad destinada a esta venta; no incluyen mercadería restante ni otros gastos no registrados.',
     'El saldo de IVA es una estimación de esta operación, no una declaración al SRI. No incluye retenciones, saldos de otros períodos ni otros comprobantes.',
+    ...(analysis.sources?.length?['Los importes de los comprobantes de referencia corresponden al documento completo. El cálculo de esta venta utiliza solo los productos, cantidades y gastos asignados; no vuelve a restar el IVA completo de cada factura.']:[]),
     ...(analysis.stage==='prevista'?['Esta venta es prevista: los importes representan una simulación, no una venta emitida o cobrada.']:[]),
     ...(totals.issues.length?[`Faltan datos: ${totals.issues.join(' ')}`]:[]),
     ...(analysis.notes?[`Notas de la operación: ${analysis.notes}`]:[]),
