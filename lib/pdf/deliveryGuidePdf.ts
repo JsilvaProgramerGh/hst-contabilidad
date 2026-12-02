@@ -204,7 +204,7 @@ export function generateDeliveryGuide(guide: Guide, logo?: string | null) {
   for (let page = 1; page <= pages; page++) {
     doc.setPage(page);
     doc.setDrawColor(border).line(margin, 276, right, 276);
-    draw("Constancia de entrega · Sin autorización fiscal del SRI", margin, 282, 7, false, gray);
+    draw("Constancia de entrega", margin, 282, 7, false, gray);
     style(8, false, gray);
     doc.text(`Página ${page} de ${pages}`, right, 282, { align: "right" });
   }

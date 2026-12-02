@@ -250,7 +250,7 @@ export default function DeliveryGuidesPage() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div><Link href="/" className="text-sm text-sky-300">Volver a contabilidad</Link>
           <h1 className="text-3xl font-bold">Guías de entrega</h1>
-          <p className="text-sm text-slate-300">Constancia de entrega de mercadería. Sin autorización fiscal del SRI.</p>
+          <p className="text-sm text-slate-300">Constancia de entrega de mercadería.</p>
         </div>
         <button type="button" className={button} onClick={() => open(newGuide(library.hst ?? hst))}>Nueva guía</button>
       </header>
