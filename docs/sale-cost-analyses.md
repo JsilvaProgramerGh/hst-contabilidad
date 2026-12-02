@@ -15,3 +15,9 @@ PDF generado con jsPDF y autoTable, compatible con el generador existente: encab
 Migración: `docs/sale-cost-analyses.sql`. RLS sin acceso directo de anon/authenticated, RPC invoker accesible solo a service_role y credenciales solo en servidor. Se conserva el modelo de acceso al panel solicitado por el propietario. Validación en servidor: fechas, decimales con coma/punto, límites, IDs y cantidades; hasta 500 productos y 100 gastos, máximo 1,2 MB. El cliente descarga un PDF a partir del documento validado.
 
 Pruebas: `scripts/check-sale-cost-analysis.cjs` (cálculos, vacíos, validación y PDFs de 1/100 productos); `scripts/check-sale-analysis-sql.cjs` con `PGLITE_MODULE` opcional (transacciones, edición, eliminación de filas vinculadas, colisión y permisos); `scripts/check-sale-analysis-ui.cjs` con `PLAYWRIGHT_MODULE` opcional (formulario, cantidades, gastos, guardado/recarga, descarga real, retención del borrador y móvil). PDFs revisados con Poppler e inspección de texto de los 100 productos y la numeración.
+
+## Pantalla e informe simplificados
+El resultado aparece inmediatamente después de la carga de XML. Los datos de factura, edición por producto, gastos, ayuda tributaria y notas se despliegan solo cuando se necesitan. El resumen de cada producto muestra compra, venta, proveedor y ganancia sin abrir nueve campos.
+
+El PDF predeterminado es un resumen con tres cifras principales, productos y proveedores, cálculo de la ganancia y desglose IVA separado. Los precios unitarios conservan hasta cuatro decimales para explicar totales redondeados. No repite importes de facturas de compra completas como si fueran costos de la venta. La casilla de anexos conserva el informe detallado anterior. Una operación sencilla de un producto se verifica en una hoja A4; detalles largos o muchos productos continúan sin recortar filas.
+

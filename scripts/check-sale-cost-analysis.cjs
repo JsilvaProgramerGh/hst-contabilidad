@@ -18,8 +18,12 @@ assert.throws(()=>validateSaleAnalysis({...draft,lines:[draft.lines[0],draft.lin
 assert.throws(()=>validateSaleAnalysis({...draft,expenses:[{...draft.expenses[0],net:'-1'}]}));
 assert.throws(()=>validateSaleAnalysis({...draft,dated:'2026-02-30'}));
 const output=path.resolve('output/pdf');fs.mkdirSync(output,{recursive:true});
+assert.equal(saleCostPDF(a).getNumberOfPages(),1);
 saleCostPDF(a).save(path.join(output,'HST-Informe-rentabilidad-muestra.pdf'));
+saleCostPDF(a,{detailed:true}).save(path.join(output,'HST-Informe-rentabilidad-anexos.pdf'));
+assert.equal(saleCostPDF({...a,lines:[{...a.lines[0],buy:null}],expenses:[]}).getNumberOfPages(),1);
 const many={...a,lines:Array.from({length:100},(_,i)=>({...a.lines[0],id:id(),product:`Producto ${String(i+1).padStart(3,'0')} - Matraz 500 ml`,supplier:`Proveedor ${i%5+1} de materiales de laboratorio`,details:'Borosilicato clase A, presentación individual, especificaciones de prueba para verificar la continuidad del detalle.'}))};
 saleCostPDF(many).save(path.join(output,'HST-Informe-rentabilidad-100-productos.pdf'));
 fs.writeFileSync(path.join(output,'analysis-fixture.json'),JSON.stringify(a,null,2));
 console.log('PASS: invoice-level profit, expenses, exact line VAT rounding, credit, missing values, validation and PDF fixtures (1/100 products).');
+

@@ -2,9 +2,11 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { analysisTotals, type SaleAnalysis } from '../sale-cost-analysis';
 import { money } from '../accounting';
+import { saleSummaryPDF } from './saleSummaryPDF';
 
 const percent=(n:number|null)=>n===null?'Sin datos':`${n.toFixed(2)} %`;
-export function saleCostPDF(analysis:SaleAnalysis) {
+export function saleCostPDF(analysis:SaleAnalysis,options:{detailed?:boolean}={}) {
+  if(!options.detailed)return saleSummaryPDF(analysis);
   const totals=analysisTotals(analysis);
   const doc=new jsPDF({unit:'mm',format:'a4',compress:true});
   const ink='#152a40',muted='#53677c',teal='#14796f';
@@ -87,3 +89,4 @@ export function saleCostPDF(analysis:SaleAnalysis) {
   return doc;
 }
 export const saleCostFilename=(a:SaleAnalysis)=>`HST-Rentabilidad-${(a.invoice||a.id).replace(/[^a-zA-Z0-9_-]/g,'-').slice(0,80)}.pdf`;
+

@@ -20,6 +20,7 @@ export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord
   const [filter,setFilter]=useState(''),[source,setSource]=useState('');
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [dirty,setDirty]=useState(false);
+  const [detailedPDF,setDetailedPDF]=useState(false);
   async function loadHistory(){
     setLoading(true);
     try{const all:Summary[]=[];for(let page=0;;page++){const res=await fetch(`/api/sale-cost-analyses?page=${page}`,{cache:'no-store'});const body=await res.json();if(!res.ok)throw new Error(body.error);all.push(...body.analyses);if(!body.more)break;}setHistory(all);}
@@ -31,13 +32,13 @@ export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord
   function updateLine(index:number,key:string,value:string){if(draft)change({...draft,lines:draft.lines.map((r,i)=>i===index?{...r,[key]:value,...(['product','details'].includes(key)?{group_key:''}:{})}:r)});}
   function inputRow(index:number,key:string,label:string,numeric=false,required=false){return <label key={key}>{label}<input value={draft!.lines[index][key]??''} required={required} maxLength={400} inputMode={numeric?'decimal':undefined}
     onChange={e=>updateLine(index,key,e.target.value)}/></label>;}
-  async function download(analysis:SaleAnalysis){const {saleCostPDF,saleCostFilename}=await import('@/lib/pdf/saleCostPDF');saleCostPDF(analysis).save(saleCostFilename(analysis));}
+  async function download(analysis:SaleAnalysis,detailed=false){const {saleCostPDF,saleCostFilename}=await import('@/lib/pdf/saleCostPDF');saleCostPDF(analysis,{detailed}).save(saleCostFilename(analysis));}
   async function save(pdf=false){
     if(!draft)return;setBusy(true);setError('');setNotice('');
     try{const analysis=validateSaleAnalysis(draft);const res=await fetch('/api/sale-cost-analyses',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(analysis)});const body=await res.json();if(!res.ok)throw new Error(body.error);
       setDraft({...analysis,lines:analysis.lines.map(toFields),expenses:analysis.expenses.map(toFields)});setDirty(false);
       setNotice('Venta guardada, incluidos los productos con compras pendientes. Los costos con proveedor y precio quedan en el historial de comparación.');
-      await Promise.all([loadHistory(),onSaved()]);if(pdf)await download(analysis);
+      await Promise.all([loadHistory(),onSaved()]);if(pdf)await download(analysis,detailedPDF);
     }catch(e){setError(e instanceof Error?e.message:'No se pudo guardar o descargar.');}finally{setBusy(false);}
   }
   async function open(id:string,pdf=false){
@@ -57,33 +58,36 @@ export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord
     {error&&<p className={styles.error} role="alert">{error}</p>}{notice&&<p className={styles.success} role="status">{notice}</p>}
     {draft&&<form onSubmit={e=>{e.preventDefault();void save();}}><fieldset disabled={busy}>
       <InvoiceImporter key={draft.id} draft={draft} disabled={busy} onApply={next=>change({...draft,...next})}/>
+      <h3 className={styles.sectionTitle}>Tu resultado, de un vistazo</h3>
+      {totals?<><div className={styles.preview}><div><span>Vendiste sin IVA</span><strong>{money(totals.sell)}</strong></div><div><span>Te costó</span><strong>{money(totals.cost)}</strong></div><div><span>Tu ganancia {draft.stage==='prevista'?'prevista':''}</span><strong className={totals.gain!==null&&totals.gain<0?styles.red:styles.green}>{money(totals.gain)}</strong></div><div><span>Margen</span><strong>{pct(totals.margin)}</strong></div></div>
+        <div className={styles.vatSummary}><p>IVA de compras y gastos: <strong>{money(totals.inputVAT)}</strong></p><p>Crédito IVA elegible: <strong>{money(totals.credit)}</strong></p><p>IVA de venta: <strong>{money(totals.outputVAT)}</strong></p><p>Diferencia estimada: <strong>{money(totals.vatBalance)}</strong></p></div>
+        {totals.issues.length>0&&<details className={styles.association}><summary>Faltan datos para completar el informe ({totals.issues.length})</summary><ul>{totals.issues.map((s,i)=><li key={i}>{s}</li>)}</ul><p>Puedes guardar y descargar el informe; esos resultados aparecerán como «Sin datos completos».</p></details>}</>:<p>Agrega productos y valores válidos para ver el resultado.</p>}
+      <details className={styles.editorDetails}><summary>Datos de la factura, cliente y fecha</summary>
       <div className={styles.form}>{([['invoice','Factura de venta (ej.: 157)'],['purchase_order','Orden de compra del cliente'],['customer','Cliente / empresa'],['dated','Fecha del análisis']] as const).map(([key,label])=><label key={key}>{label}<input maxLength={300} type={key==='dated'?'date':'text'} value={draft[key]} onChange={e=>change({...draft,[key]:e.target.value})}/></label>)}
         <label>Esta operación es<select value={draft.stage} onChange={e=>change({...draft,stage:e.target.value as Draft['stage']})}><option value="prevista">Venta prevista (calcular antes de vender)</option><option value="realizada">Venta realizada (datos de la operación)</option></select></label>
       </div>
-      <h3 className={styles.sectionTitle}>1. Productos de esta venta</h3><p>Indica la cantidad destinada a esta venta y precios por presentación, sin IVA. Si compraste más unidades de las que vendes, aquí registra solo la cantidad vendida. Conservamos proveedor y comprobante de compra.</p>
+      </details>
+      <h3 className={styles.sectionTitle}>Productos: compra y venta</h3><p>Los XML completan los valores. Abre un producto solo si necesitas corregirlo; los precios se muestran sin IVA.</p>
       <div className={styles.actions}><button type="button" className={styles.secondary} onClick={()=>change({...draft,lines:[...draft.lines,line(draft.dated)]})}>+ Agregar producto</button>
         <select aria-label="Producto del historial" className={styles.sourceSelect} value={source} onChange={e=>setSource(e.target.value)}><option value="">Elegir del historial de precios y proveedores…</option>{records.map(r=><option value={r.id} key={r.id}>{r.product} · {r.supplier} · {r.dated||'sin fecha'}</option>)}</select>
         <button type="button" className={styles.secondary} disabled={!source} onClick={()=>{const r=records.find(r=>r.id===source);if(r){change({...draft,lines:[...draft.lines,{...toFields(r),id:crypto.randomUUID(),qty:'1',unit:r.unit||'unidad',dated:r.dated||draft.dated}]});setSource('');}}}>Agregar seleccionado</button>
       </div>
-      {draft.lines.map((r,index)=><article className={styles.lineCard} key={r.id}><div className={styles.lineHeading}><strong>Producto {index+1}{r.product?` · ${r.product}`:''}</strong><button type="button" className={styles.secondary} onClick={()=>change({...draft,lines:draft.lines.filter((_,i)=>i!==index)})}>Quitar producto {index+1}</button></div>
+      {draft.lines.map((r,index)=><article className={styles.lineCard} key={r.id}><details><summary className={styles.productSummary}><strong>{r.product||`Producto ${index+1}`}</strong><span>{r.qty||'?'} × compra {r.buy?money(Number(r.buy.replace(',','.'))):'pendiente'} → venta {r.sell?money(Number(r.sell.replace(',','.'))):'pendiente'}</span><small>{r.supplier||'Falta factura de compra'} · Ganancia: {totals?money(totals.lines[index].gain):'pendiente'} · Editar</small></summary><div className={styles.lineHeading}><button type="button" className={styles.secondary} onClick={()=>change({...draft,lines:draft.lines.filter((_,i)=>i!==index)})}>Quitar producto {index+1}</button></div>
         <div className={styles.form}>{inputRow(index,'product','Producto',false,true)}{inputRow(index,'supplier','Proveedor / lugar de compra')}{inputRow(index,'reference','Factura o proforma de compra')}
           {inputRow(index,'qty','Cantidad destinada a esta venta',true,true)}{inputRow(index,'buy','Compra por presentación · sin IVA',true)}{inputRow(index,'sell','Venta por presentación · sin IVA',true)}
           {inputRow(index,'buy_vat','IVA compra (%)',true)}{inputRow(index,'sell_vat','IVA venta (%)',true)}{inputRow(index,'credit','Crédito IVA elegible (%)',true)}
         </div><details><summary>Especificaciones, presentación y costos por producto</summary><div className={styles.form}>{inputRow(index,'details','Especificaciones')}{inputRow(index,'unit','Unidad base',false,true)}{inputRow(index,'pack','Contenido por presentación',true,true)}{inputRow(index,'dated','Fecha de compra / precio')}{inputRow(index,'extra','Otros costos netos por presentación',true)}</div></details>
         {totals&&<p className={styles.lineResult}>Venta neta: {money(totals.lines[index].sell)} · Costo: {money(totals.lines[index].cost)} · Ganancia del producto: <strong>{money(totals.lines[index].gain)}</strong> · Aumento: {pct(totals.lines[index].markup)}</p>}
-      </article>)}
-      <h3 className={styles.sectionTitle}>2. Gastos de esta operación</h3><p>Envío, embalaje, transporte u otros gastos. Se restan una sola vez del resultado de esta venta. No repitas los cargos que ya agregaste por producto. Si no hubo gastos adicionales, deja esta sección sin filas.</p>
+      </details></article>)}
+<details className={styles.editorDetails} open={draft.expenses.length>0||undefined}><summary>Gastos adicionales · {draft.expenses.length?`${draft.expenses.length} registrados`:'Sin gastos'}</summary><p>Agrega envío, embalaje o transporte solo cuando corresponda a esta venta.</p>
       <button type="button" className={styles.secondary} onClick={()=>change({...draft,expenses:[...draft.expenses,{id:crypto.randomUUID(),description:'',supplier:'',reference:'',net:'',vat:'',credit:''}]})}>+ Agregar gasto</button>
       {draft.expenses.map((r,index)=><article className={styles.lineCard} key={r.id}><div className={styles.lineHeading}><strong>Gasto {index+1}</strong><button type="button" className={styles.secondary} onClick={()=>change({...draft,expenses:draft.expenses.filter((_,i)=>i!==index)})}>Quitar gasto {index+1}</button></div><div className={styles.form}>
         {([['description','Concepto (envío, embalaje…)'],['supplier','Proveedor del gasto'],['reference','Comprobante del gasto'],['net','Valor sin IVA'],['vat','IVA en dólares'],['credit','Crédito IVA elegible (%)']] as const).map(([key,label])=><label key={key}>{label}<input value={r[key]} maxLength={400} required={key==='description'} inputMode={['net','vat','credit'].includes(key)?'decimal':undefined}
           onChange={e=>change({...draft,expenses:draft.expenses.map((expense,i)=>i===index?{...expense,[key]:e.target.value}:expense)})}/></label>)}
       </div></article>)}
-      <p className={styles.note}>En impuestos, vacío significa desconocido; escribe 0 cuando confirmes que no hay IVA. El porcentaje de crédito es 100 si todo el IVA registrado es elegible, 0 si no es recuperable, o el porcentaje documentado correspondiente.</p>
-      <h3 className={styles.sectionTitle}>3. Resultado de esta venta</h3>
-      {totals?<><div className={styles.preview}><div><span>Venta sin IVA</span><strong>{money(totals.sell)}</strong></div><div><span>Costos y gastos</span><strong>{money(totals.cost)}</strong></div><div><span>Ganancia {draft.stage==='prevista'?'prevista':''}</span><strong className={totals.gain!==null&&totals.gain<0?styles.red:styles.green}>{money(totals.gain)}</strong></div><div><span>Margen</span><strong>{pct(totals.margin)}</strong></div></div>
-        <div className={styles.vatSummary}><p>IVA de compras y gastos: <strong>{money(totals.inputVAT)}</strong></p><p>Crédito IVA elegible: <strong>{money(totals.credit)}</strong></p><p>IVA de venta: <strong>{money(totals.outputVAT)}</strong></p><p>Diferencia estimada: <strong>{money(totals.vatBalance)}</strong></p></div>
-        {totals.issues.length>0&&<details className={styles.association}><summary>Faltan datos para completar el informe ({totals.issues.length})</summary><ul>{totals.issues.map((s,i)=><li key={i}>{s}</li>)}</ul><p>Puedes guardar y descargar el informe; esos resultados aparecerán como «Sin datos completos».</p></details>}</>:<p>Agrega productos y valores válidos para ver el resultado.</p>}
-      <label>Notas de la operación<textarea rows={3} value={draft.notes} maxLength={4000} onChange={e=>change({...draft,notes:e.target.value})}/></label>
+      </details><details className={styles.editorDetails}><summary>Ayuda con IVA y crédito tributario</summary><p className={styles.note}>En impuestos, vacío significa desconocido; escribe 0 cuando confirmes que no hay IVA. El porcentaje de crédito es 100 si todo el IVA registrado es elegible, 0 si no es recuperable, o el porcentaje documentado correspondiente.</p></details>
+      <details className={styles.editorDetails}><summary>Agregar una nota al informe</summary><label>Notas de la operación<textarea rows={3} value={draft.notes} maxLength={4000} onChange={e=>change({...draft,notes:e.target.value})}/></label>
+      </details><label className={styles.checkLine}><input type="checkbox" checked={detailedPDF} onChange={e=>setDetailedPDF(e.target.checked)}/>Incluir anexos y detalle completo en el PDF (más páginas)</label><p className={styles.note}>El PDF normal es un resumen claro; una venta sencilla cabe en una hoja.</p>
       <div className={styles.actions}><button disabled={busy}>Guardar venta</button><button type="button" disabled={busy} onClick={()=>void save(true)}>Guardar y descargar PDF</button><button type="button" disabled={busy} className={styles.secondary} onClick={()=>{setDraft(null);setDirty(false);setNotice('');setError('');}}>Cerrar / descartar cambios</button></div>
       <p className={styles.note}>{dirty?'Tienes cambios sin guardar. ':''}Este informe es interno: no emite una factura al SRI ni registra un cobro. El saldo de IVA corresponde solo a esta operación y es estimado.</p>
     </fieldset></form>}
