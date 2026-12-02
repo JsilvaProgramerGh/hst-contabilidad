@@ -5,6 +5,7 @@ import { candidates, comparable, pricing, productKey, rememberedGroups, type Pri
 import { similarity, productTerms } from '@/lib/supplier-proformas';
 import { ecuadorDate, money } from '@/lib/accounting';
 import styles from './pricing.module.css';
+import SaleAnalysisPanel from './sale-analysis-panel';
 
 type Draft = Record<string,string>;
 const blank = ():Draft => ({id:crypto.randomUUID(),product:'',details:'',supplier:'',reference:'',dated:ecuadorDate(),unit:'unidad',pack:'1',qty:'1',buy:'',sell:'',buy_vat:'',sell_vat:'',credit:'',extra:'0',availability:'desconocida',status:'oferta',group_key:''});
@@ -18,6 +19,7 @@ export default function CostsPage() {
   const [selected,setSelected] = useState<PriceRecord|null>(null);
   const [busy,setBusy] = useState(true); const [error,setError] = useState(''); const [notice,setNotice] = useState('');
   const [tab,setTab] = useState<'historial'|'comparar'>('historial');
+  const [showSales,setShowSales] = useState(true);
   async function load() {
     setBusy(true); setError('');
     try {
@@ -54,7 +56,11 @@ export default function CostsPage() {
   const preview = parsedDraft && ['pack','qty','buy','sell','buy_vat','sell_vat','credit','extra'].every(k=>parsedDraft[k as keyof PriceRecord]===null||Number.isFinite(parsedDraft[k as keyof PriceRecord])) ? pricing(parsedDraft) : null;
   const equivalent = selected ? records.filter(r=>comparable(selected,r)).sort((a,b)=>a.buy!/a.pack-b.buy!/b.pack) : [];
   return <main className={styles.page}>
-    <header className={styles.header}><div><Link href="/">← Contabilidad</Link><p className={styles.eyebrow}>HST GLOBAL STORE</p><h1>Costos y rentabilidad</h1><p>Compra mejor. Define tu precio. Conoce lo que ganas.</p></div><button onClick={()=>edit()}>+ Registrar precio</button></header>
+    <header className={styles.header}><div><Link href="/">← Contabilidad</Link><p className={styles.eyebrow}>HST GLOBAL STORE</p><h1>Costos y rentabilidad</h1><p>Compra mejor. Define tu precio. Conoce lo que ganas.</p></div>{!showSales&&<button onClick={()=>edit()}>+ Registrar precio</button>}</header>
+    <nav className={styles.actions} aria-label="Secciones de costos"><button className={showSales?'':styles.secondary} onClick={()=>setShowSales(true)}>Análisis por venta y PDF</button><button className={!showSales?'':styles.secondary} onClick={()=>setShowSales(false)}>Precios y proveedores</button></nav>
+    {error&&showSales&&<p className={styles.error} role="alert">{error}</p>}
+    <div hidden={!showSales}><SaleAnalysisPanel records={records} onSaved={load}/></div>
+    {!showSales&&<>
     <div className={styles.stats}><article><span>Productos identificados</span><strong>{new Set(records.map(r=>r.group_key)).size}</strong></article><article><span>Proveedores en el historial</span><strong>{new Set(records.map(r=>r.supplier.toLowerCase())).size}</strong></article><article><span>Precios y compras registrados</span><strong>{records.length}</strong></article></div>
     <p className={styles.note}>Este módulo analiza precios en USD. Guardar aquí no genera una factura ni duplica movimientos de caja. Una oferta o precio de venta previsto no es una venta cobrada.</p>
     {error&&<p className={styles.error} role="alert">{error}</p>}{notice&&<p className={styles.success} role="status">{notice}</p>}
@@ -85,5 +91,6 @@ export default function CostsPage() {
     </tr>})}</tbody></table></div>
     <p className={styles.note}>Ganancia = venta sin IVA − compra − IVA no recuperable − costos adicionales. Aumento y margen son porcentajes distintos. El saldo de IVA de esta operación es una estimación, no una declaración: no incorpora retenciones, saldos anteriores ni otras operaciones. Las compras y proformas originales se conservan; analizarlas guarda un registro separado.</p>
     </section>
+    </>}
   </main>;
 }
