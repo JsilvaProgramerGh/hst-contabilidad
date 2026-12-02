@@ -10,19 +10,32 @@ const border = "#cbd8e0";
 const margin = 15.5;
 const right = 194.5;
 const width = right - margin;
-const bottom = 273;
-const sectionHeight = 7;
-const labelHeight = 4;
-const fieldGap = 3;
-const valueLineHeight = 4.4;
-const writingHeight = 6.2;
-
 export function generateDeliveryGuide(guide: Guide, logo?: string | null) {
+  for (const density of [0, 1, 2] as const) {
+    const doc = renderDeliveryGuide(guide, logo, density);
+    if (doc.getNumberOfPages() === 1) return doc;
+  }
+  // Extreme lists still retain every field and item on one A4 sheet. Vector
+  // scaling avoids rasterizing the document or clipping overflowing content.
+  return renderDeliveryGuide(guide, logo, 2, true);
+}
+
+function renderDeliveryGuide(guide: Guide, logo: string | null | undefined, density: 0 | 1 | 2, fit = false) {
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+  const fontScale = [1, .85, .75][density];
+  const sectionHeight = density ? 5 : 7;
+  const labelHeight = [4, 3.4, 3][density];
+  const fieldGap = [3, 2, 1.5][density];
+  const valueLineHeight = [4.4, 3.5, 3.1][density];
+  const writingHeight = [6.2, 4.8, 4.1][density];
+  const paragraphHeight = density ? 3.6 : 4.5;
+  const canvasHeight = fit ? 1000 + JSON.stringify({ ...guide, signature: "" }).length * 2 : 297;
+  if (fit) doc.getCurrentPageInfo().pageContext.mediaBox.topRightY = canvasHeight * doc.internal.scaleFactor;
+  const bottom = fit ? canvasHeight - 20 : 273;
   let y = 10;
 
   function style(size = 9, bold = false, color = navy, font = "helvetica") {
-    doc.setFont(font, bold ? "bold" : "normal").setFontSize(size).setTextColor(color);
+    doc.setFont(font, bold ? "bold" : "normal").setFontSize(size * fontScale).setTextColor(color);
   }
   function draw(value: string, x: number, baseline: number, size = 9, bold = false, color = navy) {
     style(size, bold, color);
@@ -50,10 +63,10 @@ export function generateDeliveryGuide(guide: Guide, logo?: string | null) {
     style(size, bold, color, font);
     const lines: string[] = doc.splitTextToSize(value, max);
     for (const line of lines) {
-      ensure(4.5);
+      ensure(paragraphHeight);
       style(size, bold, color, font);
       doc.text(line, x, y + 3);
-      y += 4.5;
+      y += paragraphHeight;
     }
   }
   const formatDate = (date: string) => {
@@ -91,7 +104,7 @@ export function generateDeliveryGuide(guide: Guide, logo?: string | null) {
     for (const { columnWidth, columns, count, firstHeight } of prepared) {
       ensure(labelHeight + firstHeight);
       if (shaded) doc.setFillColor(pale).rect(margin, y, width, labelHeight, "F");
-      columns.forEach(({ label }, index) => draw(label, margin + index * columnWidth + (shaded ? 5 : 0), y + 3, 8, true, gray));
+      columns.forEach(({ label }, index) => draw(label, margin + index * columnWidth + (shaded ? 5 : 0), y + Math.min(3, labelHeight - .3), 8, true, gray));
       y += labelHeight;
       for (let line = 0; line < count; line++) {
         const height = line === 0 ? firstHeight : valueLineHeight;
@@ -99,8 +112,8 @@ export function generateDeliveryGuide(guide: Guide, logo?: string | null) {
         if (shaded) doc.setFillColor(pale).rect(margin, y, width, height, "F");
         columns.forEach(({ lines, blank }, index) => {
           const x = margin + index * columnWidth + (shaded ? 5 : 0);
-          if (blank && line === 0) doc.setDrawColor(gray).setLineWidth(.15).line(x, y + 5, x + columnWidth - 10, y + 5);
-          else if (lines[line]) draw(lines[line], x, y + 3.1);
+          if (blank && line === 0) doc.setDrawColor(gray).setLineWidth(.15).line(x, y + Math.min(5, height - 1), x + columnWidth - 10, y + Math.min(5, height - 1));
+          else if (lines[line]) draw(lines[line], x, y + Math.min(3.1, height - .6));
         });
         y += height;
       }
@@ -117,7 +130,7 @@ export function generateDeliveryGuide(guide: Guide, logo?: string | null) {
   paragraph(guide.sender.name, brandX, 111 - brandX, 14, false, navy, "times");
   if (guide.sender.ruc) paragraph(`RUC ${guide.sender.ruc}`, brandX, 111 - brandX, 8, false, gray);
   if (guide.brand !== "agrosilva" && guide.sender.email) paragraph(guide.sender.email, brandX, 111 - brandX, 8, false, gray);
-  y = Math.max(y + 4, 29);
+  y = Math.max(y + (density ? 2 : 4), density ? 27 : 29);
   doc.setDrawColor(border).line(margin, y, right, y);
   y += 4;
 
@@ -145,21 +158,21 @@ export function generateDeliveryGuide(guide: Guide, logo?: string | null) {
     },
     margin: { left: margin, right: margin, top: 17, bottom: doc.internal.pageSize.getHeight() - bottom },
     head: [["Código", "Producto y descripción", "Cantidad", "Presentación"]],
-    body: items.map((item) => [item.code, [item.product, item.details].filter(Boolean).join("\n"), item.quantity, item.presentation]),
+    body: items.map((item) => [item.code, [item.product, item.details].filter(Boolean).join(density ? " · " : "\n"), item.quantity, item.presentation]),
     didParseCell: ({ section, cell }) => {
       if (section === "body" && !cell.text.join("").trim()) {
-        cell.styles.minCellHeight = 9;
+        cell.styles.minCellHeight = density ? 5 : 9;
         cell.styles.lineWidth = .15;
       }
     },
     theme: "striped",
     rowPageBreak: "avoid",
     showHead: "everyPage",
-    styles: { fontSize: 8.5, cellPadding: { top: 1.35, right: 2, bottom: 1.35, left: 2 }, textColor: navy, overflow: "linebreak", lineColor: border, lineWidth: { bottom: .15 } },
+    styles: { fontSize: [8.5, 7.2, 6.4][density], cellPadding: { top: [1.35, .7, .4][density], right: density ? 1.3 : 2, bottom: [1.35, .7, .4][density], left: density ? 1.3 : 2 }, textColor: navy, overflow: "linebreak", lineColor: border, lineWidth: { bottom: .15 } },
     headStyles: { fillColor: navy, textColor: "#ffffff" },
     bodyStyles: { fillColor: pale },
     alternateRowStyles: { fillColor: "#ffffff" },
-    columnStyles: { 0: { cellWidth: 29 }, 1: { cellWidth: 88 }, 2: { cellWidth: 24, halign: "right" }, 3: { cellWidth: 38 } },
+    columnStyles: { 0: { cellWidth: density ? 33 : 29 }, 1: { cellWidth: density ? 95 : 88 }, 2: { cellWidth: density ? 14 : 24, halign: "right" }, 3: { cellWidth: density ? 37 : 38 } },
   });
   y = ((doc as jsPDF & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY) + 3;
 
@@ -168,10 +181,10 @@ export function generateDeliveryGuide(guide: Guide, logo?: string | null) {
     ["Fecha real de recepción", formatDate(guide.receivedDate)],
     ["Hora real de recepción", guide.receivedTime],
   ]];
-  const signatureHeight = 19;
-  const afterSignature = 3;
-  const observationsStart = 11;
-  const blankObservationHeight = 10;
+  const signatureHeight = [19, 15, 12][density];
+  const afterSignature = density ? 2 : 3;
+  const observationsStart = density ? 9 : 11;
+  const blankObservationHeight = density ? 6 : 10;
   const observationSpace = guide.observations.trim() ? valueLineHeight : blankObservationHeight;
   const receiptHeight = sectionHeight + prepareRows(receiptRows).reduce((sum, row) => sum + row.height, 0) +
     fieldGap + signatureHeight + afterSignature + observationsStart + observationSpace;
@@ -181,7 +194,7 @@ export function generateDeliveryGuide(guide: Guide, logo?: string | null) {
   doc.setDrawColor(border).roundedRect(margin, y, width, signatureHeight, 2, 2);
   draw("Firma o sello", margin + 4, y + 5, 8, true, gray);
   if (guide.signature) image(guide.signature, margin + 45, y + 1, width - 50, signatureHeight - 2);
-  else doc.line(margin + 45, y + 15, right - 5, y + 15);
+  else doc.line(margin + 45, y + signatureHeight - 4, right - 5, y + signatureHeight - 4);
   y += signatureHeight + afterSignature;
   ensure(observationsStart + observationSpace);
   const checks = [["conforme", "Recibido conforme"], ["observaciones", "Recibido con observaciones"]];
@@ -197,15 +210,27 @@ export function generateDeliveryGuide(guide: Guide, logo?: string | null) {
   if (guide.observations.trim()) paragraph(guide.observations, margin, width);
   else {
     doc.setDrawColor(border).line(margin, y + 2, right, y + 2);
-    doc.line(margin, y + 8, right, y + 8);
+    doc.line(margin, y + blankObservationHeight - 2, right, y + blankObservationHeight - 2);
   }
 
+  if (fit) {
+    const contentBottom = y + (guide.observations.trim() ? 2 : blankObservationHeight);
+    const scale = Math.min(1, (273 - 10) / (contentBottom - 10));
+    const k = doc.internal.scaleFactor;
+    // PDF stream coordinates are in points with their origin at the lower left.
+    const tx = (210 - 210 * scale) / 2 * k;
+    const ty = (297 - 10 + scale * 10 - scale * canvasHeight) * k;
+    const streams = doc.internal.pages as unknown as string[][];
+    streams[1].unshift(`q\n${scale} 0 0 ${scale} ${tx} ${ty} cm`);
+    streams[1].push("Q");
+    doc.getCurrentPageInfo().pageContext.mediaBox.topRightY = 297 * k;
+  }
   const pages = doc.getNumberOfPages();
   for (let page = 1; page <= pages; page++) {
     doc.setPage(page);
     doc.setDrawColor(border).line(margin, 276, right, 276);
-    draw("Constancia de entrega", margin, 282, 7, false, gray);
-    style(8, false, gray);
+    doc.setFont("helvetica", "normal").setFontSize(7).setTextColor(gray).text("Constancia de entrega", margin, 282);
+    doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(gray);
     doc.text(`Página ${page} de ${pages}`, right, 282, { align: "right" });
   }
   return doc;
