@@ -4,9 +4,11 @@ import { ecuadorDate, money } from '@/lib/accounting';
 import { type PriceRecord } from '@/lib/product-pricing';
 import { analysisTotals, validateSaleAnalysis, type SaleAnalysis } from '@/lib/sale-cost-analysis';
 import styles from './pricing.module.css';
+import InvoiceImporter from './invoice-importer';
+import type { InvoiceSource } from '@/lib/invoice-import';
 
 type Fields=Record<string,string>;
-type Draft={id:string;invoice:string;purchase_order:string;customer:string;dated:string;stage:'prevista'|'realizada';notes:string;lines:Fields[];expenses:Fields[]};
+type Draft={id:string;invoice:string;purchase_order:string;customer:string;dated:string;stage:'prevista'|'realizada';notes:string;lines:Fields[];expenses:Fields[];sources?:InvoiceSource[]};
 type Summary=Pick<SaleAnalysis,'id'|'invoice'|'purchase_order'|'customer'|'dated'|'stage'>;
 const fresh=():Draft=>({id:crypto.randomUUID(),invoice:'',purchase_order:'',customer:'',dated:ecuadorDate(),stage:'prevista',notes:'',lines:[],expenses:[]});
 const toFields=(r:object):Fields=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v===null?'':String(v)]));
@@ -54,6 +56,7 @@ export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord
     <div className={styles.header}><div><h2>Una venta, un informe claro</h2><p>Identifica la factura y su orden de compra. Reúne lo que compraste, a cuánto lo vendes y los gastos de esa operación.</p></div><button disabled={busy||dirty} title={dirty?'Guarda o descarta los cambios primero':''} onClick={()=>{setDraft(fresh());setDirty(false);setError('');setNotice('');}}>+ Nueva venta</button></div>
     {error&&<p className={styles.error} role="alert">{error}</p>}{notice&&<p className={styles.success} role="status">{notice}</p>}
     {draft&&<form onSubmit={e=>{e.preventDefault();void save();}}><fieldset disabled={busy}>
+      <InvoiceImporter draft={draft} disabled={busy} onApply={next=>change({...draft,...next})}/>
       <div className={styles.form}>{([['invoice','Factura de venta (ej.: 157)'],['purchase_order','Orden de compra del cliente'],['customer','Cliente / empresa'],['dated','Fecha del análisis']] as const).map(([key,label])=><label key={key}>{label}<input maxLength={300} type={key==='dated'?'date':'text'} value={draft[key]} onChange={e=>change({...draft,[key]:e.target.value})}/></label>)}
         <label>Esta operación es<select value={draft.stage} onChange={e=>change({...draft,stage:e.target.value as Draft['stage']})}><option value="prevista">Venta prevista (calcular antes de vender)</option><option value="realizada">Venta realizada (datos de la operación)</option></select></label>
       </div>
