@@ -11,11 +11,10 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.98.0",
-    "ai": "7.0.187",
     "jspdf": "^4.2.0",
     "jspdf-autotable": "^5.0.7",
     "next": "16.1.6",
-    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "resend": "^6.9.3",

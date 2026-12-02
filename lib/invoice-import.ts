@@ -4,7 +4,7 @@ import { productKey, unitKey } from './product-pricing';
 const text=z.string().max(400).nullable();
 const amount=z.number().min(0).max(1e9).nullable();
 export const invoiceSchema=z.object({
-  documentType:z.enum(['factura','proforma','otro']),number:text,issued:text,purchaseOrder:text,currency:text,
+  documentType:z.enum(['factura','proforma','listado','otro']),number:text,issued:text,purchaseOrder:text,currency:text,
   issuer:z.object({name:text,ruc:text}),customer:z.object({name:text,ruc:text}),
   subtotal:amount,vatTotal:amount,total:amount,
   taxes:z.array(z.object({rate:z.number().min(0).max(100).nullable(),base:amount,amount})).max(10),
