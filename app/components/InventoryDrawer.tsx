@@ -65,6 +65,7 @@ export default function InventoryDrawer() {
         <div style={sectionTitle}>CONTABILIDAD</div>
         <nav style={nav}>
           <button style={item} onClick={() => go("/")}>📊 Ir a Contabilidad</button>
+          <button style={item} onClick={() => go("/costos")}>Costos y rentabilidad</button>
         </nav>
 
         <div style={footer}>

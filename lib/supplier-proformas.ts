@@ -35,7 +35,7 @@ const aliases: Record<string, string> = {
   metros: "m", metro: "m", centimetros: "cm", centimetro: "cm", milimetros: "mm", milimetro: "mm",
 };
 const measures: Record<string, [string, number]> = {
-  ml: ["ml", 1], l: ["ml", 1000], ul: ["ml", .001],
+  ml: ["ml", 1], cc: ["ml", 1], l: ["ml", 1000], ul: ["ml", .001],
   g: ["g", 1], kg: ["g", 1000], mg: ["g", .001],
   mm: ["mm", 1], cm: ["mm", 10], m: ["mm", 1000],
 };
@@ -49,8 +49,17 @@ function canonicalTerm(term: string) {
 }
 
 export function productTerms(value: string) {
-  const normalized = normalizeText(value).replace(/[µμ]/g, "u");
-  const grouped = normalized.replace(/(?<![\p{L}\p{N}-])(\d+(?:[.,]\d+)?)\s*(ml|ul|kg|mg|mm|cm|[lgm]|mililitros?|microlitros?|litros?|kilogramos?|miligramos?|gramos?|milimetros?|centimetros?|metros?)(?![\p{L}\p{N}])/gu,
+  const words: Record<string, number> = { uno:1, un:1, dos:2, tres:3, cuatro:4, cinco:5, seis:6, siete:7, ocho:8, nueve:9, diez:10, once:11, doce:12, trece:13, catorce:14, quince:15, dieciseis:16, diecisiete:17, dieciocho:18, diecinueve:19, veinte:20, veintiuno:21, veintidos:22, veintitres:23, veinticuatro:24, veinticinco:25, veintiseis:26, veintisiete:27, veintiocho:28, veintinueve:29, treinta:30, cuarenta:40, cincuenta:50, sesenta:60, setenta:70, ochenta:80, noventa:90, cien:100, ciento:100, doscientos:200, trescientos:300, cuatrocientos:400, quinientos:500, seiscientos:600, setecientos:700, ochocientos:800, novecientos:900, mil:1000 };
+  const numberWords = Object.keys(words).join("|");
+  const normalized = normalizeText(value).replace(/[µμ]/g, "u")
+    .replace(/\b(?:cm\s*[³3]|centimetros? cubicos?)\b/g, "cc")
+    .replace(new RegExp(`\\b((?:${numberWords})(?:\\s+(?:y\\s+)?(?:${numberWords}))*)\\s+(?=mililitros?\\b|litros?\\b|ml\\b|cc\\b|gramos?\\b|kilogramos?\\b)`, "g"), phrase => {
+      const parts = phrase.trim().split(/\s+/).filter(w => w !== "y");
+      let amount = 0;
+      for (const word of parts) amount = word === "mil" ? (amount || 1) * 1000 : amount + words[word];
+      return `${amount} `;
+    });
+  const grouped = normalized.replace(/(?<![\p{L}\p{N}-])(\d+(?:[.,]\d+)?)\s*(ml|cc|ul|kg|mg|mm|cm|[lgm]|mililitros?|microlitros?|litros?|kilogramos?|miligramos?|gramos?|milimetros?|centimetros?|metros?)(?![\p{L}\p{N}])/gu,
     (_, amount: string, unit: string) => {
       const [base, factor] = measures[canonicalTerm(unit)];
       return ` ${Number((Number(amount.replace(",", ".")) * factor).toPrecision(14))}${base} `;
