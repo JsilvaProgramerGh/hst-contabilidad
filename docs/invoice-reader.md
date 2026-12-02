@@ -13,3 +13,12 @@ El IVA solo se propaga desde una base uniforme explícita cuando coincide con la
 El antiguo endpoint de IA fue desactivado: GET informa modo local y POST devuelve 410 para obligar a actualizar clientes antiguos. Se retiraron las dependencias ai y pdf-lib; no queda código que invoque AI Gateway. La tabla histórica de límites no se utiliza y conserva sus permisos privados; no se borraron datos de producción ni se modificó facturación de Vercel.
 
 Verificación: TypeScript, ESLint y compilación. scripts/check-invoice-text.cjs prueba texto tabular, Markdown, CSV, importes y lectura real mediante PDF.js, incluido un documento de cien productos en varias páginas. La factura de referencia local se comprobó sin incorporar sus datos al repositorio: trece productos y suma de líneas igual al subtotal. Verificación de navegador: carga PDF/texto, revisión de campos, PDF sin texto y ausencia de peticiones al lector de pago.
+
+## Flujo automático XML de venta y compras
+
+La sección inicial permite cargar primero un XML de venta y después seleccionar hasta 19 XML de compra juntos. Extrae localmente los documentos, compara nombres normalizados (incluye plurales, orden de palabras, 500 cc, 500 ml y quinientos mililitros) y la unidad de comparación. Solo se asocian automáticamente coincidencias únicas sin costos previos y documentos sin advertencias. Una compra debe estar emitida al mismo RUC que figura como emisor de la venta. El archivo repetido o la misma factura con diferente XML se rechazan por hash o RUC/número.
+
+Si todo coincide, aplica al terminar la lectura. Si hay dudas, muestra una tabla para elegir el destino o excluir el producto; no agrega compras ajenas como nuevas líneas de venta, ni sobrescribe costos previos. Varias compras para un mismo producto requieren elección o dividir la línea de venta. La compra debe cubrir la cantidad vendida; se conserva la cantidad de venta y el costo efectivo después de descuentos. Todo el lote se calcula antes de actualizar el borrador: un error no aplica resultados parciales.
+
+La elegibilidad tributaria no se infiere del XML: se puede confirmar una vez como 100%, 0% o dejarla pendiente para completar por producto. Los cálculos existentes de costo, margen, ganancia e IVA se actualizan inmediatamente y la persistencia se realiza con Guardar venta. El informe PDF conserva las fuentes y el proveedor por producto.
+
