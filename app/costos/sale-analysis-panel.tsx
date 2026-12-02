@@ -36,7 +36,7 @@ export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord
     if(!draft)return;setBusy(true);setError('');setNotice('');
     try{const analysis=validateSaleAnalysis(draft);const res=await fetch('/api/sale-cost-analyses',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(analysis)});const body=await res.json();if(!res.ok)throw new Error(body.error);
       setDraft({...analysis,lines:analysis.lines.map(toFields),expenses:analysis.expenses.map(toFields)});setDirty(false);
-      setNotice('Venta guardada. Los precios y proveedores también quedaron en el historial de comparación.');
+      setNotice('Venta guardada, incluidos los productos con compras pendientes. Los costos con proveedor y precio quedan en el historial de comparación.');
       await Promise.all([loadHistory(),onSaved()]);if(pdf)await download(analysis);
     }catch(e){setError(e instanceof Error?e.message:'No se pudo guardar o descargar.');}finally{setBusy(false);}
   }
@@ -56,7 +56,7 @@ export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord
     <div className={styles.header}><div><h2>Una venta, un informe claro</h2><p>Identifica la factura y su orden de compra. Reúne lo que compraste, a cuánto lo vendes y los gastos de esa operación.</p></div><button disabled={busy||dirty} title={dirty?'Guarda o descarta los cambios primero':''} onClick={()=>{setDraft(fresh());setDirty(false);setError('');setNotice('');}}>+ Nueva venta</button></div>
     {error&&<p className={styles.error} role="alert">{error}</p>}{notice&&<p className={styles.success} role="status">{notice}</p>}
     {draft&&<form onSubmit={e=>{e.preventDefault();void save();}}><fieldset disabled={busy}>
-      <InvoiceImporter draft={draft} disabled={busy} onApply={next=>change({...draft,...next})}/>
+      <InvoiceImporter key={draft.id} draft={draft} disabled={busy} onApply={next=>change({...draft,...next})}/>
       <div className={styles.form}>{([['invoice','Factura de venta (ej.: 157)'],['purchase_order','Orden de compra del cliente'],['customer','Cliente / empresa'],['dated','Fecha del análisis']] as const).map(([key,label])=><label key={key}>{label}<input maxLength={300} type={key==='dated'?'date':'text'} value={draft[key]} onChange={e=>change({...draft,[key]:e.target.value})}/></label>)}
         <label>Esta operación es<select value={draft.stage} onChange={e=>change({...draft,stage:e.target.value as Draft['stage']})}><option value="prevista">Venta prevista (calcular antes de vender)</option><option value="realizada">Venta realizada (datos de la operación)</option></select></label>
       </div>
@@ -66,7 +66,7 @@ export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord
         <button type="button" className={styles.secondary} disabled={!source} onClick={()=>{const r=records.find(r=>r.id===source);if(r){change({...draft,lines:[...draft.lines,{...toFields(r),id:crypto.randomUUID(),qty:'1',unit:r.unit||'unidad',dated:r.dated||draft.dated}]});setSource('');}}}>Agregar seleccionado</button>
       </div>
       {draft.lines.map((r,index)=><article className={styles.lineCard} key={r.id}><div className={styles.lineHeading}><strong>Producto {index+1}{r.product?` · ${r.product}`:''}</strong><button type="button" className={styles.secondary} onClick={()=>change({...draft,lines:draft.lines.filter((_,i)=>i!==index)})}>Quitar producto {index+1}</button></div>
-        <div className={styles.form}>{inputRow(index,'product','Producto',false,true)}{inputRow(index,'supplier','Proveedor / lugar de compra',false,true)}{inputRow(index,'reference','Factura o proforma de compra')}
+        <div className={styles.form}>{inputRow(index,'product','Producto',false,true)}{inputRow(index,'supplier','Proveedor / lugar de compra')}{inputRow(index,'reference','Factura o proforma de compra')}
           {inputRow(index,'qty','Cantidad destinada a esta venta',true,true)}{inputRow(index,'buy','Compra por presentación · sin IVA',true)}{inputRow(index,'sell','Venta por presentación · sin IVA',true)}
           {inputRow(index,'buy_vat','IVA compra (%)',true)}{inputRow(index,'sell_vat','IVA venta (%)',true)}{inputRow(index,'credit','Crédito IVA elegible (%)',true)}
         </div><details><summary>Especificaciones, presentación y costos por producto</summary><div className={styles.form}>{inputRow(index,'details','Especificaciones')}{inputRow(index,'unit','Unidad base',false,true)}{inputRow(index,'pack','Contenido por presentación',true,true)}{inputRow(index,'dated','Fecha de compra / precio')}{inputRow(index,'extra','Otros costos netos por presentación',true)}</div></details>
@@ -92,3 +92,4 @@ export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord
     <button type="button" disabled={loading||busy} className={styles.secondary} onClick={()=>void loadHistory()}>Actualizar informes</button>
   </section>;
 }
+

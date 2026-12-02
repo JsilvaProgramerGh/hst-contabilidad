@@ -4,6 +4,7 @@ import { money } from '@/lib/accounting';
 import { applyInvoice, readSriXML, suggestedTarget, type ImportDraft, type ImportMode, type InvoiceSource } from '@/lib/invoice-import';
 import { parseInvoiceText } from '@/lib/invoice-text';
 import styles from './pricing.module.css';
+import XMLWorkflow from './xml-workflow';
 
 export default function InvoiceImporter({draft,onApply,disabled}:{draft:ImportDraft;onApply:(next:ImportDraft)=>void;disabled:boolean}){
   const [mode,setMode]=useState<ImportMode>('venta'),[file,setFile]=useState<File|null>(null);
@@ -38,7 +39,7 @@ export default function InvoiceImporter({draft,onApply,disabled}:{draft:ImportDr
     finally{setReading(false);request.current=null;}
   }
   function apply(){if(!source)return;setError('');try{const confirmed=!source.document.currency&&confirmUSD?{...source,document:{...source.document,currency:'USD',warnings:[...source.document.warnings,'Moneda USD confirmada por el usuario.']}}:source;onApply(applyInvoice(draft,confirmed,selected.filter(s=>s.include).map(({index,target})=>({index,target})),replace));setSource(null);setFile(null);if(fileInput.current)fileInput.current.value='';}catch(e){setError(e instanceof Error?e.message:'Revisa la selección.');}}
-  return <section className={styles.importBox}>
+  return <><XMLWorkflow draft={draft} onApply={onApply} disabled={disabled||reading}/><details><summary>Otras formas de importar: PDF, texto o comprobantes individuales</summary><section className={styles.importBox}>
     <h3 className={styles.sectionTitle}>Rellenar desde una factura</h3><p>Sube la venta, las compras o un gasto. Revisa la lectura y elige qué productos aplicar. Los datos seguirán editables y se guardarán al pulsar «Guardar venta».</p>
     <div className={styles.form}><label>Este comprobante corresponde a<select value={mode} disabled={reading||disabled} onChange={e=>{setMode(e.target.value as ImportMode);setSource(null);}}><option value="venta">Mi factura de venta</option><option value="compra">Factura de compra de un proveedor</option><option value="gasto">Gasto de esta operación</option></select></label>
       <label>Cómo quieres ingresar los datos<select disabled={reading||disabled} value={inputType} onChange={e=>{setInputType(e.target.value as 'archivo'|'texto');setSource(null);setError('');}}><option value="archivo">Subir PDF o archivo de texto</option><option value="texto">Pegar texto</option></select></label></div>
@@ -64,5 +65,6 @@ export default function InvoiceImporter({draft,onApply,disabled}:{draft:ImportDr
       <button type="button" disabled={disabled||source.document.documentType==='otro'} onClick={apply}>Aplicar datos a esta venta</button>
     </div>}
     {draft.sources&&draft.sources.length>0&&<details className={styles.association}><summary>Comprobantes aplicados ({draft.sources.length})</summary><ul>{draft.sources.map(s=><li key={`${s.hash}-${s.mode}`}>{s.mode} · {s.document.number||s.fileName} · {s.document.issuer.name||'Emisor no leído'} · RUC {s.document.issuer.ruc||'sin dato'} · IVA del documento {money(s.document.vatTotal)}</li>)}</ul></details>}
-  </section>;
+  </section></details></>;
 }
+

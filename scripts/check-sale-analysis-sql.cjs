@@ -4,6 +4,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 (async()=>{
  const db=new PGlite();await db.exec('create role anon; create role authenticated; create role service_role bypassrls;');
  await db.exec(fs.readFileSync('docs/product-pricing.sql','utf8'));await db.exec(fs.readFileSync('docs/sale-cost-analyses.sql','utf8'));
+ await db.exec(fs.readFileSync('docs/sale-cost-pending-purchases.sql','utf8'));
  await db.exec('set role service_role;');
  const a=JSON.parse(fs.readFileSync('output/pdf/analysis-fixture.json','utf8'));
  const save=(v)=>db.query('select public.hst_save_sale_analysis($1,$2::jsonb)',[v.id,JSON.stringify(v)]);
@@ -19,6 +20,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  const added={...changed,lines:[...changed.lines,{...changed.lines[0],id:crypto.randomUUID()}]};await save(added);
  assert.equal((await db.query('select * from public.product_price_history')).rows.length,2);
  await save(changed);assert.equal((await db.query('select * from public.product_price_history')).rows.length,1);
+ const pending={...changed,lines:[{...changed.lines[0],supplier:'',buy:null,buy_vat:null}]};await save(pending);
+ assert.equal((await db.query('select * from public.product_price_history')).rows.length,0);
+ assert.equal((await db.query('select payload from public.sale_cost_analyses')).rows[0].payload.lines[0].buy,null);
+ await save(changed);assert.equal((await db.query('select * from public.product_price_history')).rows.length,1);
  await db.exec('reset role;set role anon;');await assert.rejects(db.query('select * from public.sale_cost_analyses'));await assert.rejects(save(a));
  await db.close();console.log('PASS: atomic save, stable IDs, repeated save, update/removal, collision rollback and anonymous access denial.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+

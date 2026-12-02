@@ -53,7 +53,7 @@ export function validateSaleAnalysis(value:unknown):SaleAnalysis {
   const stage=text('stage');if(stage!=='prevista'&&stage!=='realizada')throw new Error('Tipo de venta inválido.');
   if(!Array.isArray(input.lines)||input.lines.length<1||input.lines.length>500)throw new Error('Agrega entre 1 y 500 productos.');
   const lines=input.lines.map((r,i)=>{
-    try{return validatePriceRecord({...r,dated:r.dated||dated,status:stage==='prevista'?'oferta':'venta'});}
+    try{return validatePriceRecord({...r,dated:r.dated||dated,status:stage==='prevista'?'oferta':'venta'},true);}
     catch(e){throw new Error(`Producto ${i+1}: ${e instanceof Error?e.message:'revisa los datos'}`);}
   });
   if(new Set(lines.map(r=>r.id)).size!==lines.length)throw new Error('Hay productos con identificadores duplicados.');
@@ -69,3 +69,4 @@ export function validateSaleAnalysis(value:unknown):SaleAnalysis {
   const sources=(input.sources as unknown[]|undefined)?.map(s=>sourceSchema.parse(s))||[];
   return {id:text('id'),invoice:text('invoice'),purchase_order:text('purchase_order'),customer:text('customer'),dated,stage,notes:text('notes',4000),lines,expenses,sources};
 }
+
