@@ -13,6 +13,7 @@ assert.equal(parsed.buy,10.5);assert.equal(p.gain,4);assert.equal(p.totalGain,8)
 assert.equal(pricing({...parsed,credit:0}).gain,2.42);
 assert.equal(pricing({...parsed,buy_vat:null}).gain,null);
 assert.equal(pricing({...parsed,buy:0}).markup,null);
+assert.equal(pricing({...parsed,buy_vat:0,credit:null}).gain,4);
 assert.equal(comparable(parsed,{...parsed,unit:'caja'}),false);
 assert.equal(comparable(parsed,{...parsed,buy_vat:null}),false);
 assert.equal(comparable(parsed,{...parsed,group_key:productKey('matraces quinientos mililitros'),pack:10}),true);

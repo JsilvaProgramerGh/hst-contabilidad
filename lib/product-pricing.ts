@@ -29,7 +29,7 @@ const round = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 export function pricing(row: PriceRecord) {
   const inputVAT = row.buy === null || row.buy_vat === null ? null : round(row.buy * row.buy_vat / 100);
   const outputVAT = row.sell === null || row.sell_vat === null ? null : round(row.sell * row.sell_vat / 100);
-  const credit = inputVAT === null || row.credit === null ? null : round(inputVAT * row.credit / 100);
+  const credit = inputVAT === 0 ? 0 : inputVAT === null || row.credit === null ? null : round(inputVAT * row.credit / 100);
   const cost = row.buy === null || inputVAT === null || credit === null ? null : round(row.buy + inputVAT - credit + row.extra);
   const gain = row.sell === null || cost === null ? null : round(row.sell - cost);
   return { inputVAT, outputVAT, credit, cost, gain,
