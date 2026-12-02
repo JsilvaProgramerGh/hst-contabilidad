@@ -58,6 +58,9 @@ function InventoryDrawer() {
           <Link style={drawerItem} href="/" onClick={() => setOpen(false)}>
             Panel contabilidad
           </Link>
+          <Link style={drawerItem} href="/costos" onClick={() => setOpen(false)}>
+            Costos y rentabilidad
+          </Link>
           <Link style={drawerItem} href="/clientes" onClick={() => setOpen(false)}>
             Clientes
           </Link>

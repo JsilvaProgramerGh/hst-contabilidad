@@ -1,0 +1,22 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript');
+require.extensions['.ts']=(mod,file)=>mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);
+const {productKey,pricing,comparable,validatePriceRecord}=require('../lib/product-pricing.ts');
+const key=productKey('matraz 500ml');
+for(const name of ['matraz 500cc','matraces quinientos mililitros','matraz 0,5 litros','matraz 500 centimetros cubicos'])assert.equal(productKey(name),key,name);
+assert.notEqual(productKey('matraz 50ml'),key);
+assert.notEqual(productKey('matraz 500ml borosilicato'),productKey('matraz 500ml plastico'));
+assert.notEqual(productKey('matraz 500ml clase A'),productKey('matraz 500ml clase B'));
+const row={id:'12345678-1234-1234-1234-123456789012',product:'Matraz 500ml',details:'',supplier:'Prueba',dated:'2026-12-01',unit:'unidad',pack:'1',qty:'2',buy:'10,50',sell:'15',buy_vat:'15',sell_vat:'15',credit:'100',extra:'0,50',availability:'desconocida',status:'oferta'};
+const parsed=validatePriceRecord(row); const p=pricing(parsed);
+assert.equal(parsed.buy,10.5);assert.equal(p.gain,4);assert.equal(p.totalGain,8);assert.equal(p.inputVAT,1.58);assert.equal(p.outputVAT,2.25);assert.equal(p.vatBalance,.67);
+assert.equal(pricing({...parsed,credit:0}).gain,2.42);
+assert.equal(pricing({...parsed,buy_vat:null}).gain,null);
+assert.equal(pricing({...parsed,buy:0}).markup,null);
+assert.equal(comparable(parsed,{...parsed,unit:'caja'}),false);
+assert.equal(comparable(parsed,{...parsed,buy_vat:null}),false);
+assert.equal(comparable(parsed,{...parsed,group_key:productKey('matraces quinientos mililitros'),pack:10}),true);
+assert.throws(()=>validatePriceRecord({...row,dated:'2026-02-30'}));
+assert.throws(()=>validatePriceRecord({...row,buy:'1,000.25'}));
+assert.throws(()=>validatePriceRecord({...row,credit:'101'}));
+console.log('PASS: equivalent capacities, distinct materials/classes, comma decimals, profit, markup, VAT, missing data and comparison guards.');
