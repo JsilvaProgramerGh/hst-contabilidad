@@ -22,3 +22,5 @@ Si todo coincide, aplica al terminar la lectura. Si hay dudas, muestra una tabla
 
 La elegibilidad tributaria no se infiere del XML: se puede confirmar una vez como 100%, 0% o dejarla pendiente para completar por producto. Los cálculos existentes de costo, margen, ganancia e IVA se actualizan inmediatamente y la persistencia se realiza con Guardar venta. El informe PDF conserva las fuentes y el proveedor por producto.
 
+Los productos sin compra se muestran como pendientes incluso después de guardar y reabrir. La búsqueda por nombre/código del proveedor permite seleccionar manualmente una línea no reconocida. `sale-cost-pending-purchases.sql` conserva el documento completo y publica al historial de proveedores solo las líneas con precio de compra y proveedor.
+

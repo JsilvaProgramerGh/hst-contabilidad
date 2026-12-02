@@ -49,7 +49,7 @@ export function candidates(query: string, records: PriceRecord[]) {
   return records.filter(r => r.group_key === key || normalizeText(`${r.product} ${r.details} ${r.supplier}`).includes(normalizeText(query)) ||
     terms.every(t => productTerms(`${r.product} ${r.details}`).includes(t)));
 }
-export function validatePriceRecord(input: Record<string, unknown>): Omit<PriceRecord, 'source'> {
+export function validatePriceRecord(input: Record<string, unknown>, allowMissingSupplier=false): Omit<PriceRecord, 'source'> {
   const text = (name: string, max = 400) => String(input[name] ?? '').trim().slice(0, max);
   const number = (name: string, nullable = false, scale = 4): number | null => {
     const value = decimalInput(input[name], scale);
@@ -61,7 +61,7 @@ export function validatePriceRecord(input: Record<string, unknown>): Omit<PriceR
   const id = text('id');
   const product = text('product'); const supplier = text('supplier'); const dated = text('dated');
   if (!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id)) throw new Error('Identificador inválido.');
-  if (!product || !supplier || !text('unit')) throw new Error('Indica producto, proveedor y unidad de comparación.');
+  if (!product || (!supplier&&!allowMissingSupplier) || !text('unit')) throw new Error('Indica producto, proveedor y unidad de comparación.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dated) || !Number.isFinite(Date.parse(dated)) || new Date(dated).toISOString().slice(0,10) !== dated) throw new Error('Fecha inválida.');
   const pack = number('pack')!; const qty = number('qty')!;
   const buy_vat = number('buy_vat', true); const sell_vat = number('sell_vat', true); const credit = number('credit', true);
@@ -72,3 +72,4 @@ export function validatePriceRecord(input: Record<string, unknown>): Omit<PriceR
     group_key: text('group_key', 1000) || productKey(product, text('details')),
     buy:number('buy', true), sell:number('sell', true), buy_vat, sell_vat, credit, extra:number('extra', false, 2)!, status, availability };
 }
+
