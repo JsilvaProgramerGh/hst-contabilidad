@@ -10,7 +10,7 @@ import {
 import { loadQuoteImage } from "@/lib/pdf/quote-images";
 import { generateDeliveryGuide } from "@/lib/pdf/deliveryGuidePdf";
 import { emptyGuideLibrary, libraryEntries, type GuideLibrary as Library } from "@/lib/guide-library";
-import { readSriXML } from "@/lib/invoice-import";
+import { readGuideInvoiceXML } from "@/lib/guide-invoice-xml";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 
 const storageKey = "hst.delivery-guides.v1";
@@ -349,11 +349,11 @@ export default function DeliveryGuidesPage() {
           <button type="button" className={button} onClick={() => patch({ items: [...guide.items, { ...emptyItem }] })}>Agregar línea</button>
           <label className={primary}>{xmlBusy?'Leyendo XML…':'Subir XML de factura'}<input aria-label="XML de factura para la guía" type="file" className="mt-2 block text-sm" accept=".xml,application/xml,text/xml" disabled={xmlBusy||working} onChange={async e=>{
             const input=e.currentTarget;const file=input.files?.[0];if(!file)return;setXMLBusy(true);setError('');
-            try{if(file.size>10000000)throw new Error('Usa un XML de hasta 10 MB.');const invoice=readSriXML(await file.text());
+            try{if(file.size>10000000)throw new Error('Usa un XML de hasta 10 MB.');const {invoice,order,destination}=readGuideInvoiceXML(await file.text(),library.destinations);
               const items=invoice.items.map(item=>({code:item.code||'',product:item.name,details:item.description||'',quantity:item.quantity===null?'':String(item.quantity),presentation:item.presentation||''}));
               if(!items.length)throw new Error('No hay productos en el XML.');if(items.some(i=>!i.quantity))throw new Error('El XML contiene productos sin cantidad válida.');
               if(populatedItems(guide.items).length&&!window.confirm('¿Reemplazar los productos actuales con los de esta factura?'))return;
-              patch({items,invoice:invoice.number||guide.invoice,order:invoice.purchaseOrder||guide.order});setMessage(`${items.length} productos importados del XML. No se incluyen precios en la guía.`);
+              patch({items,invoice:invoice.number||'',order,destination});setMessage(`${items.length} productos y datos del destinatario importados.${order?' Orden de compra: '+order+'.':' La orden de compra no se encontró; puedes escribirla.'}${!destination.address?' Falta dirección de entrega: complétala manualmente.':''} No se incluyen precios en la guía.`);
             }catch(err){setError(err instanceof Error?err.message:'No se pudo leer el XML.');}finally{setXMLBusy(false);input.value='';}
           }}/></label>
           <button type="button" className={button} aria-expanded={pasteOpen} onClick={() => setPasteOpen(!pasteOpen)}>Pegar texto (opcional)</button>
