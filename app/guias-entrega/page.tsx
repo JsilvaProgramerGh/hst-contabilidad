@@ -294,7 +294,7 @@ export default function DeliveryGuidesPage() {
               </div>
             )}
           </div>
-          <Input label="Fecha de salida" type="date" value={guide.dispatchDate} onChange={(dispatchDate) => patch({ dispatchDate })} />
+          <Input label="Fecha de salida" type="date" value={guide.dispatchDate} onChange={(dispatchDate) => patch({ dispatchDate,...(guide.deliveryDate===guide.dispatchDate?{deliveryDate:dispatchDate}:{}) })} />
           <Input label="Hora de salida" type="time" value={guide.dispatchTime} onChange={(dispatchTime) => patch({ dispatchTime })} />
           <Input label="Placa" list="guide-plates" value={guide.vehicle.plate} onChange={(plate) => {
             const match = library.vehicles.find((row) => plateKey(row.plate) === plateKey(plate));
@@ -329,7 +329,7 @@ export default function DeliveryGuidesPage() {
             patch({ destination: match ? { ...match } : { ...(library.destinations.some((row) => companyKey(row.company) === companyKey(guide.destination.company)) ? emptyDestination : guide.destination), company } });
           }} />
           <datalist id="guide-destinations">{library.destinations.map((row) => <option key={companyKey(row.company)} value={row.company} />)}</datalist>
-          {([["ruc", "RUC del destinatario"], ["address", "Dirección de entrega"], ["receiver", "Recepción prevista (opcional)"]] as const)
+          {([["ruc", "RUC del destinatario"], ["address", "Dirección de entrega"]] as const)
             .map(([key, label]) => <Input key={key} label={label} value={guide.destination[key]} onChange={(value) => patch({ destination: { ...guide.destination, [key]: value } })} />)}
           <Input label="Fecha prevista" type="date" value={guide.deliveryDate} onChange={(deliveryDate) => patch({ deliveryDate })} />
           <Input label="Hora prevista" type="time" value={guide.deliveryTime} onChange={(deliveryTime) => patch({ deliveryTime })} />

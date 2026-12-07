@@ -142,7 +142,7 @@ function renderDeliveryGuide(guide: Guide, logo: string | null | undefined, dens
   ]);
   fieldRows("Destino y entrega", [
     [["Empresa destinataria", guide.destination.company], ["RUC del destinatario", guide.destination.ruc]],
-    [["Dirección de entrega", guide.destination.address], ["Recepción prevista", guide.destination.receiver]],
+    [["Dirección de entrega", guide.destination.address]],
     [["Fecha prevista de entrega", formatDate(guide.deliveryDate)], ["Hora prevista de entrega", guide.deliveryTime]],
   ]);
   fieldRows("", [[["Factura de referencia", guide.invoice], ["Orden de compra", guide.order], ["Bultos", guide.packages]]], false);
@@ -235,3 +235,4 @@ function renderDeliveryGuide(guide: Guide, logo: string | null | undefined, dens
   }
   return doc;
 }
+
