@@ -1,4 +1,5 @@
 import { parseProductImport, PRODUCT_IMPORT_HEADERS, readCells } from "./quote-product-import";
+import { ecuadorDate } from './accounting';
 
 export const guideHeaders = PRODUCT_IMPORT_HEADERS.slice(0, 5);
 export const extractionPrompt = `Extrae de la factura adjunta solo los productos, sin precios ni datos personales. Devuelve un único bloque de código marcado como tsv, con tabulaciones reales, una fila por producto y este encabezado exacto:
@@ -25,9 +26,10 @@ export const emptyDestination: Destination = { company: "", ruc: "", address: ""
 export const emptyItem: GuideItem = { code: "", product: "", details: "", quantity: "", presentation: "" };
 
 export function newGuide(sender: Sender): Guide {
+  const today=ecuadorDate();
   return {
-    id: "", number: "", brand: "hst", sender, vehicle: emptyVehicle, destination: emptyDestination,
-    dispatchDate: "", dispatchTime: "", deliveryDate: "", deliveryTime: "", invoice: "", order: "", packages: "",
+    id: "", number: "", brand: "hst", sender, vehicle: {plate:'RAF-001',vehicleType:'Sedán',color:'Azul',driver:'Victor Silva',driverId:'0962453874'}, destination: {...emptyDestination},
+    dispatchDate: today, dispatchTime: "08:00", deliveryDate: today, deliveryTime: "10:00", invoice: "", order: "", packages: "",
     receivedBy: "", receivedDate: "", receivedTime: "", condition: "", observations: "", signature: "",
     items: [{ ...emptyItem }],
   };
