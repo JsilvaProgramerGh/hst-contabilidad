@@ -3,22 +3,21 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
-  agroSender, emptyDestination, emptyItem, emptySender, emptyVehicle, extractionPrompt,
+  emptyDestination, emptyItem, emptySender, emptyVehicle, extractionPrompt,
   guideHeaders, newGuide, parseGuideItems, populatedItems, validateGuide,
-  type Destination, type Guide, type GuideItem, type Sender, type Vehicle,
+  type Guide, type GuideItem, type Sender,
 } from "@/lib/delivery-guide";
 import { loadQuoteImage } from "@/lib/pdf/quote-images";
 import { generateDeliveryGuide } from "@/lib/pdf/deliveryGuidePdf";
+import { emptyGuideLibrary, libraryEntries, type GuideLibrary as Library } from "@/lib/guide-library";
+import { readSriXML } from "@/lib/invoice-import";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 
-type CustomSender = { id: `custom-${string}`; sender: Sender };
-type Library = {
-  guides: Guide[]; vehicles: Vehicle[]; destinations: Destination[]; agro: Sender; sequence: number;
-  hst?: Sender;
-  customSenders?: CustomSender[];
-};
 const storageKey = "hst.delivery-guides.v1";
-const emptyLibrary: Library = { guides: [], vehicles: [], destinations: [], agro: agroSender, sequence: 0 };
+const emptyLibrary = emptyGuideLibrary;
+async function cloudLibrary():Promise<Library>{const r=await fetch('/api/delivery-guides',{cache:'no-store'});const body=await r.json();if(!r.ok)throw new Error(body.error);return body.library;}
+async function sendEntries(body:object){const r=await fetch('/api/delivery-guides',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(data.error);return data;}
+function cacheLibrary(lib:Library){try{localStorage.setItem(storageKey,JSON.stringify({...lib,cloudSynced:true}));}catch{/* Cloud is authoritative even if this device has no storage space. */}}
 const field = "w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-slate-100";
 const button = "rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm font-semibold text-slate-100 disabled:opacity-50";
 const primary = "rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50";
@@ -49,6 +48,8 @@ export default function DeliveryGuidesPage() {
   const [logoLoading, setLogoLoading] = useState(false);
   const [logoError, setLogoError] = useState("");
   const logoRequest = useRef(0);
+  const saving = useRef(false);
+  const [xmlBusy,setXMLBusy]=useState(false);
   const dirty = useRef(false);
   const signing = useRef(false);
   const [signatureDraft, setSignatureDraft] = useState(false);
@@ -58,14 +59,17 @@ export default function DeliveryGuidesPage() {
     let active = true;
     async function initialize() {
       try {
-        const raw = localStorage.getItem(storageKey);
-        if (raw) {
-          const saved: Library = JSON.parse(raw);
-          setLibrary(saved);
-          if (saved.hst && !dirty.current) setGuide(newGuide(saved.hst));
+        let raw:string|null=null;try{raw=localStorage.getItem(storageKey);}catch{/* Browser storage is optional; continue with Supabase. */}
+        if(raw){
+          const saved:Library&{cloudSynced?:boolean}=JSON.parse(raw);
+          try{if(!localStorage.getItem(`${storageKey}.backup`))localStorage.setItem(`${storageKey}.backup`,raw);}catch{/* Keep the original until the import succeeds. */}
+          if(!saved.cloudSynced){for(const entry of libraryEntries(saved))await sendEntries({legacy:true,floor:saved.sequence||0,entries:[entry]});}
         }
-      } catch { setError("No se pudo abrir el historial de este navegador."); }
-      setReady(true);
+        const saved=await cloudLibrary();if(!active)return;
+        setLibrary(saved);cacheLibrary(saved);
+        if(saved.hst&&!dirty.current)setGuide(newGuide(saved.hst));
+        setReady(true);
+      } catch(e) { if(active)setError(e instanceof Error?e.message:'No se pudo sincronizar el historial. Los datos locales se conservan.'); }
       try {
         const { data, error } = await supabaseBrowser().from("quote_company_profile")
           .select("name,ruc,email,address,city,logo_url").eq("id", "default").maybeSingle();
@@ -88,18 +92,18 @@ export default function DeliveryGuidesPage() {
     setGuide((current) => ({ ...current, ...fields }));
   }
 
-  function store(update: (current: Library) => Library) {
-    setError("");
+  async function refresh(){if(!ready){window.location.reload();return;}try{setError('');const next=await cloudLibrary();setLibrary(next);cacheLibrary(next);setReady(true);}catch(e){setError(e instanceof Error?e.message:'No se pudo sincronizar.');}}
+  useEffect(()=>{if(!ready)return;const focus=()=>{void cloudLibrary().then(next=>{setLibrary(next);cacheLibrary(next);}).catch(()=>{});};window.addEventListener('focus',focus);return()=>window.removeEventListener('focus',focus);},[ready]);
+  async function store(update: (current: Library) => Library) {
+    if(saving.current)return null;saving.current=true;setWorking(true);setError('');
     try {
-      const raw = localStorage.getItem(storageKey);
-      const next = update(raw ? JSON.parse(raw) as Library : emptyLibrary);
-      localStorage.setItem(storageKey, JSON.stringify(next));
-      setLibrary(next);
-      return next;
-    } catch {
-      setError("No se pudo guardar en este navegador. Descarga el PDF antes de cerrar.");
-      return null;
-    }
+      const next=update(library),before=libraryEntries(library),after=libraryEntries(next);
+      const entries=after.filter(e=>!before.some(old=>old.kind===e.kind&&old.key===e.key&&JSON.stringify(old.payload)===JSON.stringify(e.payload)));
+      const result=await sendEntries({entries});
+      const saved=await cloudLibrary();setLibrary(saved);cacheLibrary(saved);
+      return {...saved,guides:saved.guides,applied:result.entries};
+    } catch(e) {setError(e instanceof Error?e.message:'No se pudo guardar en Supabase. Reintenta: no se generó un número local.');return null;}
+    finally{saving.current=false;setWorking(false);}
   }
 
   function cancelLogoRead() {
@@ -151,11 +155,11 @@ export default function DeliveryGuidesPage() {
     else if (value === "agrosilva") patch({ brand: "agrosilva", sender: { ...library.agro } });
   }
 
-  function saveSenderProfile() {
+  async function saveSenderProfile() {
     const { brand, sender } = guide;
     if (!sender.name.trim()) return;
     const profile = { ...sender, name: sender.name.trim() };
-    if (store((current) => {
+    if (await store((current) => {
       if (brand === "hst") return { ...current, hst: profile };
       if (brand === "agrosilva") return { ...current, agro: profile };
       const customSenders = current.customSenders ?? [];
@@ -168,22 +172,13 @@ export default function DeliveryGuidesPage() {
     })) setMessage("Perfil del remitente guardado.");
   }
 
-  function saveGuide() {
-    const problem = validateGuide(guide);
-    if (problem) { setError(problem); return; }
-    const next = store((current) => {
-      const sequence = guide.id ? current.sequence : current.sequence + 1;
-      const saved = {
-        ...guide, id: guide.id || crypto.randomUUID(),
-        number: guide.number || `GE-${String(sequence).padStart(6, "0")}`,
-      };
-      return { ...current, sequence, guides: [saved, ...current.guides.filter((row) => row.id !== saved.id)] };
-    });
-    if (next) {
-      setGuide(next.guides[0]);
-      dirty.current = false;
-      setMessage("Guía guardada en este navegador.");
-    }
+  async function saveGuide():Promise<Guide|null> {
+    const problem=validateGuide(guide);if(problem){setError(problem);return null;}
+    const pending={...guide,id:guide.id||crypto.randomUUID()};setGuide(pending);
+    const next=await store(current=>({...current,guides:[pending,...current.guides.filter(row=>row.id!==pending.id)]}));
+    const saved=next?.guides.find(row=>row.id===pending.id);
+    if(saved){setGuide(saved);dirty.current=false;setMessage(`Guía ${saved.number} guardada en Supabase y disponible en tus dispositivos.`);return saved;}
+    return null;
   }
 
   function open(next: Guide) {
@@ -206,8 +201,9 @@ export default function DeliveryGuidesPage() {
     setWorking(true);
     setError("");
     try {
-      const logo = guide.sender.logo ? await loadQuoteImage(guide.sender.logo) : null;
-      generateDeliveryGuide(guide, logo).save(`${guide.number || "guia-borrador"}.pdf`);
+      const saved=await saveGuide();if(!saved)return;setWorking(true);
+      const logo = saved.sender.logo ? await loadQuoteImage(saved.sender.logo) : null;
+      generateDeliveryGuide(saved, logo).save(`${saved.number}.pdf`);
     } catch {
       setError("No se pudo generar el PDF.");
     } finally { setWorking(false); }
@@ -246,7 +242,7 @@ export default function DeliveryGuidesPage() {
   }
 
   return (
-    <main className="mx-auto grid max-w-6xl gap-4 p-4 text-slate-100 sm:p-8">
+    <main className="mx-auto grid max-w-6xl gap-4 p-4 text-slate-100 sm:p-8"><fieldset disabled={working} className="contents">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div><Link href="/" className="text-sm text-sky-300">Volver a contabilidad</Link>
           <h1 className="text-3xl font-bold">Guías de entrega</h1>
@@ -254,10 +250,11 @@ export default function DeliveryGuidesPage() {
         </div>
         <button type="button" className={button} onClick={() => open(newGuide(library.hst ?? hst))}>Nueva guía</button>
       </header>
+      <div className="flex flex-wrap items-center gap-3 text-sm text-slate-300"><span>{ready?"Conectado a Supabase · Historial y numeración compartidos":"Conectando con Supabase…"}</span><button type="button" className={button} disabled={working} onClick={()=>void refresh()}>Actualizar historial y destinos</button></div>
       <details className={card}>
-        <summary className="cursor-pointer font-semibold">Historial de este navegador ({library.guides.length})</summary>
+        <summary className="cursor-pointer font-semibold">Historial sincronizado ({library.guides.length})</summary>
         {library.guides.map((row) => <button key={row.id} type="button" className={button} onClick={() => open(row)}>
-          {row.number} · {row.destination.company} · {row.deliveryDate}
+          {row.number} · {row.destination.company} · {row.deliveryDate}{row.previousNumber?` · Antes ${row.previousNumber} en otro dispositivo`:''}
         </button>)}
       </details>
 
@@ -309,15 +306,15 @@ export default function DeliveryGuidesPage() {
             <Input key={key} label={label} value={guide.vehicle[key]} onChange={(value) => patch({ vehicle: { ...guide.vehicle, [key]: value } })} />)}
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={button} disabled={!ready || logoLoading || !guide.sender.name.trim()} onClick={saveSenderProfile}>
+          <button type="button" className={button} disabled={!ready || working || logoLoading || !guide.sender.name.trim()} onClick={saveSenderProfile}>
             Guardar perfil del remitente
           </button>
           <button type="button" className={button} onClick={() => patch({
             vehicle: { ...emptyVehicle, plate: guide.vehicle.plate, vehicleType: "Sedán", color: "Azul" },
           })}>Usar sedán azul</button>
-          <button type="button" className={button} disabled={!ready || !plateKey(guide.vehicle.plate)} onClick={() => {
+          <button type="button" className={button} disabled={!ready || working || !plateKey(guide.vehicle.plate)} onClick={async () => {
             const vehicle = { ...guide.vehicle, plate: guide.vehicle.plate.trim().toUpperCase() };
-            if (store((current) => ({ ...current, vehicles: [vehicle, ...current.vehicles.filter((row) => plateKey(row.plate) !== plateKey(vehicle.plate))] }))) {
+            if (await store((current) => ({ ...current, vehicles: [vehicle, ...current.vehicles.filter((row) => plateKey(row.plate) !== plateKey(vehicle.plate))] }))) {
               patch({ vehicle }); setMessage("Vehículo registrado.");
             }
           }}>Registrar vehículo</button>
@@ -340,9 +337,9 @@ export default function DeliveryGuidesPage() {
           <Input label="Orden de compra (opcional)" value={guide.order} onChange={(order) => patch({ order })} />
           <Input label="Bultos (opcional)" value={guide.packages} onChange={(packages) => patch({ packages })} />
         </div>
-        <div><button type="button" className={button} disabled={!ready || !guide.destination.company.trim() || !guide.destination.address.trim()} onClick={() => {
+        <div><button type="button" className={button} disabled={!ready || working || !guide.destination.company.trim() || !guide.destination.address.trim()} onClick={async () => {
           const destination = { ...guide.destination, company: guide.destination.company.trim() };
-          if (store((current) => ({ ...current, destinations: [destination, ...current.destinations.filter((row) => companyKey(row.company) !== companyKey(destination.company))] }))) setMessage("Destino guardado.");
+          if (await store((current) => ({ ...current, destinations: [destination, ...current.destinations.filter((row) => companyKey(row.company) !== companyKey(destination.company))] }))) setMessage("Destino guardado.");
         }}>Guardar destino</button></div>
       </section>
 
@@ -350,7 +347,16 @@ export default function DeliveryGuidesPage() {
         <h2 className="text-lg font-semibold">Mercadería entregada</h2>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={button} onClick={() => patch({ items: [...guide.items, { ...emptyItem }] })}>Agregar línea</button>
-          <button type="button" className={button} aria-expanded={pasteOpen} onClick={() => setPasteOpen(!pasteOpen)}>Pegar productos</button>
+          <label className={primary}>{xmlBusy?'Leyendo XML…':'Subir XML de factura'}<input aria-label="XML de factura para la guía" type="file" className="mt-2 block text-sm" accept=".xml,application/xml,text/xml" disabled={xmlBusy||working} onChange={async e=>{
+            const input=e.currentTarget;const file=input.files?.[0];if(!file)return;setXMLBusy(true);setError('');
+            try{if(file.size>10000000)throw new Error('Usa un XML de hasta 10 MB.');const invoice=readSriXML(await file.text());
+              const items=invoice.items.map(item=>({code:item.code||'',product:item.name,details:item.description||'',quantity:item.quantity===null?'':String(item.quantity),presentation:item.presentation||''}));
+              if(!items.length)throw new Error('No hay productos en el XML.');if(items.some(i=>!i.quantity))throw new Error('El XML contiene productos sin cantidad válida.');
+              if(populatedItems(guide.items).length&&!window.confirm('¿Reemplazar los productos actuales con los de esta factura?'))return;
+              patch({items,invoice:invoice.number||guide.invoice,order:invoice.purchaseOrder||guide.order});setMessage(`${items.length} productos importados del XML. No se incluyen precios en la guía.`);
+            }catch(err){setError(err instanceof Error?err.message:'No se pudo leer el XML.');}finally{setXMLBusy(false);input.value='';}
+          }}/></label>
+          <button type="button" className={button} aria-expanded={pasteOpen} onClick={() => setPasteOpen(!pasteOpen)}>Pegar texto (opcional)</button>
         </div>
         {pasteOpen && <div className="grid gap-2 rounded-lg border border-slate-700 p-3">
           <p className="text-sm">Sube la factura a ChatGPT con este prompt y pega aquí el resultado TSV.</p>
@@ -418,11 +424,12 @@ export default function DeliveryGuidesPage() {
       </section>
       <p className="text-sm text-slate-300">Puedes guardar o descargar la guía con espacios en blanco para llenarlos a mano.</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={primary} disabled={!ready || working || signatureDraft || logoLoading} onClick={saveGuide}>Guardar guía</button>
-        <button type="button" className={button} disabled={working || signatureDraft || logoLoading} onClick={download}>Descargar PDF</button>
+        <button type="button" className={primary} disabled={!ready || working || working || signatureDraft || logoLoading} onClick={()=>void saveGuide()}>Guardar guía</button>
+        <button type="button" className={button} disabled={!ready || working || xmlBusy || signatureDraft || logoLoading} onClick={download}>Descargar PDF</button>
       </div>
       {message && <p role="status">{message}</p>}
       {error && <p role="alert" className="text-red-300">{error}</p>}
-    </main>
+    </fieldset></main>
   );
 }
+
