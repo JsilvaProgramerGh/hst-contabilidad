@@ -59,7 +59,7 @@ export default function DeliveryGuidesPage() {
     let active = true;
     async function initialize() {
       try {
-        const raw = localStorage.getItem(storageKey);
+        let raw:string|null=null;try{raw=localStorage.getItem(storageKey);}catch{/* Browser storage is optional; continue with Supabase. */}
         if(raw){
           const saved:Library&{cloudSynced?:boolean}=JSON.parse(raw);
           try{if(!localStorage.getItem(`${storageKey}.backup`))localStorage.setItem(`${storageKey}.backup`,raw);}catch{/* Keep the original until the import succeeds. */}
