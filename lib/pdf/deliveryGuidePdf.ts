@@ -127,7 +127,11 @@ function renderDeliveryGuide(guide: Guide, logo: string | null | undefined, dens
   doc.text(guide.number ? `N.º ${guide.number}` : "Borrador", right, 22, { align: "right" });
   if (logo) image(logo, margin, 9, 26, 16);
   const brandX = margin + (logo ? 31 : 0);
-  paragraph(guide.sender.name, brandX, 111 - brandX, 14, false, navy, "times");
+  // A clean sans-serif wordmark aligned with the document title and logo.
+  y=12;
+  let brandSize=16;
+  while(brandSize>12){style(brandSize,true);if(doc.getTextWidth(guide.sender.name)<=111-brandX)break;brandSize--;}
+  paragraph(guide.sender.name.trim(), brandX, 111 - brandX, brandSize, true, guide.brand==='agrosilva'?'#155e50':navy);
   if (guide.sender.ruc) paragraph(`RUC ${guide.sender.ruc}`, brandX, 111 - brandX, 8, false, gray);
   if (guide.brand !== "agrosilva" && guide.sender.email) paragraph(guide.sender.email, brandX, 111 - brandX, 8, false, gray);
   y = Math.max(y + (density ? 2 : 4), density ? 27 : 29);
