@@ -7,6 +7,7 @@ import { generateQuotePDF } from "@/lib/pdf/quotePdf";
 import { loadQuoteImage, loadQuoteLogo } from "@/lib/pdf/quote-images";
 import type { QuoteLineDetails } from "@/lib/quote-line";
 import SupplierProformas from "./supplier-proformas";
+import PriceCalculator from './price-calculator';
 import { quoteLineFromOffer, type SupplierOffer } from "@/lib/supplier-proformas";
 import { parseProductImport, PRODUCT_IMPORT_HEADERS, type ProductImport } from "@/lib/quote-product-import";
 import type { SriCustomer } from "@/lib/sri-ruc";
@@ -262,6 +263,7 @@ export default function CotizacionPRO() {
   const [importedCount, setImportedCount] = useState(0);
   const importConfirmed = useRef(false);
   const nextLineId = useRef(1);
+  const [priceTools,setPriceTools]=useState<Record<number,{cost:string;markup:string}>>({});
   const [items, setItems] = useState<Item[]>([
     { editorId: 0, qty: "1", description: "", unit: "", incl_vat: true },
   ]);
@@ -1769,6 +1771,7 @@ export default function CotizacionPRO() {
   };
 
   const removeItem = (idx: number) => setItems((p) => p.filter((_, i) => i !== idx));
+  const renderPriceCalculator=(idx:number)=><PriceCalculator values={priceTools[items[idx].editorId]||{cost:'',markup:''}} unit={items[idx].unit} qty={items[idx].qty} vatRate={ivaRate} taxable={items[idx].incl_vat} onChange={(values,price)=>{setPriceTools(old=>({...old,[items[idx].editorId]:values}));if(price!==undefined)updateItem(idx,{unit:price});}}/>;
   const updateItem = (idx: number, patch: Partial<Item>) =>
     setItems((p) =>
       p.map((it, i) => {
@@ -2402,6 +2405,7 @@ export default function CotizacionPRO() {
                             placeholder="Ej. 12,50"
                           />
                         </div>
+                        {renderPriceCalculator(idx)}
                       </Td>
 
                       <Td style={{ textAlign: "center" }}>
@@ -2468,6 +2472,7 @@ export default function CotizacionPRO() {
                           onChange={(e) => updateItem(idx, { unit: normalizeNumericInput(e.target.value) })}
                           placeholder="Ej. 12,50"
                         />
+                        {renderPriceCalculator(idx)}
                       </div>
 
                       <label style={{ ...label(), display: "flex", alignItems: "center", gap: 8 }}>
