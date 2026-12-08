@@ -2256,77 +2256,7 @@ export default function CotizacionPRO() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12 }} className="mobile-quotes-action-grid">
-                <div style={{ gridColumn: "1 / -1", display: "grid", gap: 10, padding: 12, borderRadius: 16, border: "1px solid rgba(148, 163, 184, 0.12)", background: "rgba(8, 14, 24, 0.7)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-                    <div style={{ fontWeight: 900, color: "#f8fafc" }}>
-                      {quoteId ? "Recibo de esta cotizacion" : "Configuracion del recibo"}
-                    </div>
-                    {receiptNo ? <div style={{ color: "#93c5fd", fontSize: 12, fontWeight: 700 }}>Recibo: {receiptNo}</div> : null}
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }} className="mobile-quotes-form-grid">
-                    <div>
-                      <label style={label()}>Estado del recibo</label>
-                      <select style={input()} value={receiptStatus} onChange={(e) => setReceiptStatus(e.target.value as ReceiptStatus)}>
-                        {RECEIPT_STATUS_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label style={label()}>Fecha de entrega</label>
-                      <input style={input()} type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
-                    </div>
-                    <div>
-                      <label style={label()}>Hora de entrega (opcional)</label>
-                      <input style={input()} type="time" value={deliveryTime} onChange={(e) => setDeliveryTime(e.target.value)} />
-                    </div>
-                  </div>
-                  <div style={{ color: "#94a3b8", fontSize: 12, lineHeight: 1.6 }}>
-                    Al convertir, el recibo guarda su estado y, si pones fecha de entrega, se sincroniza automaticamente con la agenda de pedidos. La hora puede quedar vacia si puedes entregar en cualquier momento del dia.
-                  </div>
-                  {quoteId ? (
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      <button onClick={downloadDeliveryReceiptPDF} style={btn()} type="button">
-                        Descargar datos de entrega
-                      </button>
-                      <button onClick={() => setSignatureSheetOpen(true)} style={btnPrimary()} type="button">
-                        Hoja firmable en telefono
-                      </button>
-                      <button onClick={downloadShippingLabelPDF} style={btn()} type="button">
-                        Descargar etiqueta de envio
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
 
-                <button onClick={downloadPDF} style={btnPrimary()} disabled={companyProfileLoading || photoUploads.size > 0}>
-                  Descargar PDF
-                </button>
-                <button onClick={printQuote} style={btn()} disabled={companyProfileLoading || photoUploads.size > 0}>
-                  Imprimir PDF
-                </button>
-                <button onClick={whatsappShare} style={btnPrimary()} disabled={companyProfileLoading || savingQuote || photoUploads.size > 0}>
-                  Compartir por WhatsApp
-                </button>
-
-                <button onClick={() => saveQuote(false)} style={btn()} disabled={savingQuote || photoUploads.size > 0}>
-                  Guardar
-                </button>
-                <button onClick={() => saveQuote(true)} style={btn()} disabled={companyProfileLoading || savingQuote || photoUploads.size > 0}>
-                  Guardar y subir PDF
-                </button>
-
-                <button onClick={convertToInvoice} style={btn()}>
-                  {receiptId ? "Actualizar recibo" : "Convertir a recibo"}
-                </button>
-
-                <button onClick={emailSend} style={btnPrimary()} disabled={companyProfileLoading || savingQuote || photoUploads.size > 0}>
-                  Enviar email
-                </button>
-              </div>
             </div>
           </div>
 
@@ -2578,6 +2508,81 @@ export default function CotizacionPRO() {
               <textarea style={textarea()} value={terms} onChange={(e) => setTerms(e.target.value)} />
             </div>
           </div>
+          <section aria-label="Finalizar cotización" style={{ ...card(), marginTop: 16 }}>
+            <h2 style={{ fontWeight: 900, margin: 0 }}>Finalizar cotización</h2>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12 }} className="mobile-quotes-action-grid">
+                <div style={{ gridColumn: "1 / -1", display: "grid", gap: 10, padding: 12, borderRadius: 16, border: "1px solid rgba(148, 163, 184, 0.12)", background: "rgba(8, 14, 24, 0.7)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                    <div style={{ fontWeight: 900, color: "#f8fafc" }}>
+                      {quoteId ? "Recibo de esta cotizacion" : "Configuracion del recibo"}
+                    </div>
+                    {receiptNo ? <div style={{ color: "#93c5fd", fontSize: 12, fontWeight: 700 }}>Recibo: {receiptNo}</div> : null}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }} className="mobile-quotes-form-grid">
+                    <div>
+                      <label style={label()}>Estado del recibo</label>
+                      <select style={input()} value={receiptStatus} onChange={(e) => setReceiptStatus(e.target.value as ReceiptStatus)}>
+                        {RECEIPT_STATUS_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label style={label()}>Fecha de entrega</label>
+                      <input style={input()} type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
+                    </div>
+                    <div>
+                      <label style={label()}>Hora de entrega (opcional)</label>
+                      <input style={input()} type="time" value={deliveryTime} onChange={(e) => setDeliveryTime(e.target.value)} />
+                    </div>
+                  </div>
+                  <div style={{ color: "#94a3b8", fontSize: 12, lineHeight: 1.6 }}>
+                    Al convertir, el recibo guarda su estado y, si pones fecha de entrega, se sincroniza automaticamente con la agenda de pedidos. La hora puede quedar vacia si puedes entregar en cualquier momento del dia.
+                  </div>
+                  {quoteId ? (
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button onClick={downloadDeliveryReceiptPDF} style={btn()} type="button">
+                        Descargar datos de entrega
+                      </button>
+                      <button onClick={() => setSignatureSheetOpen(true)} style={btnPrimary()} type="button">
+                        Hoja firmable en telefono
+                      </button>
+                      <button onClick={downloadShippingLabelPDF} style={btn()} type="button">
+                        Descargar etiqueta de envio
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+
+                <button onClick={downloadPDF} style={btnPrimary()} disabled={companyProfileLoading || photoUploads.size > 0}>
+                  Descargar PDF
+                </button>
+                <button onClick={printQuote} style={btn()} disabled={companyProfileLoading || photoUploads.size > 0}>
+                  Imprimir PDF
+                </button>
+                <button onClick={whatsappShare} style={btnPrimary()} disabled={companyProfileLoading || savingQuote || photoUploads.size > 0}>
+                  Compartir por WhatsApp
+                </button>
+
+                <button onClick={() => saveQuote(false)} style={btn()} disabled={savingQuote || photoUploads.size > 0}>
+                  Guardar
+                </button>
+                <button onClick={() => saveQuote(true)} style={btn()} disabled={companyProfileLoading || savingQuote || photoUploads.size > 0}>
+                  Guardar y subir PDF
+                </button>
+
+                <button onClick={convertToInvoice} style={btn()}>
+                  {receiptId ? "Actualizar recibo" : "Convertir a recibo"}
+                </button>
+
+                <button onClick={emailSend} style={btnPrimary()} disabled={companyProfileLoading || savingQuote || photoUploads.size > 0}>
+                  Enviar email
+                </button>
+              </div>
+          </section>
+
         </>
       )}
 
@@ -2990,3 +2995,4 @@ const mobileSummaryGrid: React.CSSProperties = {
   gap: 10,
   gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
 };
+
