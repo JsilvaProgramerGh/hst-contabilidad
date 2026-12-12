@@ -1,9 +1,8 @@
 import { applyInvoice, type ImportDraft, type InvoiceSource } from './invoice-import';
-import { productKey, unitKey } from './product-pricing';
+import { productMatchScore, unitKey } from './product-pricing';
 
 export type PurchaseMatch = { source:number; index:number; target:string; reason:string };
 const identity=(s:InvoiceSource)=>s.document.number&&s.document.issuer.ruc?`${s.mode}:${s.document.issuer.ruc}:${s.document.number}`:null;
-const key=(name:string,description='')=>productKey(name,description).split(' ').filter(t=>!['de','del','para','con','en','la','el'].includes(t)).join(' ');
 export function duplicateInvoice(a:InvoiceSource,b:InvoiceSource){return a.mode===b.mode&&(a.hash===b.hash||!!identity(a)&&identity(a)===identity(b));}
 export function purchaseMatches(draft:ImportDraft,sources:InvoiceSource[]):PurchaseMatch[]{
   const sale=draft.sources?.find(s=>s.mode==='venta');
@@ -14,9 +13,13 @@ export function purchaseMatches(draft:ImportDraft,sources:InvoiceSource[]):Purch
     if(draft.sources?.some(old=>duplicateInvoice(old,source))||sources.slice(0,s).some(old=>duplicateInvoice(old,source)))throw new Error(`La factura ${source.document.number||source.fileName} ya fue cargada. No se duplicó.`);
     if(sale.document.issuer.ruc&&source.document.customer.ruc!==sale.document.issuer.ruc)throw new Error(`La compra ${source.document.number||source.fileName} no está emitida al RUC de la empresa que realizó la venta.`);
     source.document.items.forEach((item,index)=>{
-      const candidates=draft.lines.filter(r=>!r.buy&&!r.supplier&&key(r.product,r.details)===key(item.name,item.description||'')&&unitKey(r.unit)===unitKey(item.baseUnit||'unidad')&&Number(r.pack)>0);
+      const candidates=draft.lines.filter(r=>!r.buy&&!r.supplier&&Number(r.pack)>0&&(!item.baseUnit||unitKey(r.unit)===unitKey(item.baseUnit)))
+        .map(row=>({row,score:productMatchScore(row.product,row.details,item.name,item.description||'')}))
+        .filter(candidate=>candidate.score>=.68).sort((a,b)=>b.score-a.score);
       const valid=item.quantity!==null&&item.lineNet!==null&&item.vatRate!==null&&item.confidence>=.8&&source.document.warnings.length===0;
-      matches.push({source:s,index,target:valid&&candidates.length===1?candidates[0].id:'',reason:!valid?'Faltan cantidad, total neto o tarifa IVA.':candidates.length>1?'Hay varias líneas de venta equivalentes.':candidates.length===0?'Sin coincidencia única pendiente de costo.':'Nombre y unidad equivalentes.'});
+      const uniqueBest=candidates.length===1||(candidates.length>1&&candidates[0].score-candidates[1].score>=.12);
+      const target=valid&&uniqueBest?candidates[0].row.id:'';
+      matches.push({source:s,index,target,reason:!valid?'Faltan cantidad, total neto o tarifa IVA.':target?'Nombre y especificaciones similares.':candidates.length?'Hay varias coincidencias parecidas; elige la correcta.':'Sin coincidencia probable pendiente de costo.'});
     });
   });
   // Two supplier invoices (or two source rows) cannot silently choose the cost of one sale row.

@@ -8,6 +8,21 @@ export type PriceRecord = {
   availability: string; status: string; source?: string; expires?: string | null;
 };
 export const productKey = (name: string, details = '') => [...new Set(productTerms(`${name} ${details}`))].join(' ');
+const matchStopWords = new Set(['de','del','para','con','en','la','el','y','un','una','por','tipo','modelo']);
+const specification = (term: string) => /^\d+(?:\.\d+)?(?:ml|g|mm)$/.test(term);
+/** Conservative fuzzy score for supplier invoice names; normalized dimensions must agree. */
+export function productMatchScore(a: string, aDetails: string, b: string, bDetails = '') {
+  const left = productTerms(`${a} ${aDetails}`).filter(t => !matchStopWords.has(t));
+  const right = productTerms(`${b} ${bDetails}`).filter(t => !matchStopWords.has(t));
+  const leftSpecs = left.filter(specification); const rightSpecs = right.filter(specification);
+  if (leftSpecs.length && rightSpecs.length && leftSpecs.join('|') !== rightSpecs.join('|')) return 0;
+  const leftWords = new Set(left.filter(t => !specification(t)));
+  const rightWords = new Set(right.filter(t => !specification(t)));
+  const sharedWords = [...leftWords].filter(t => rightWords.has(t)).length;
+  const sharedSpecs = [...new Set(leftSpecs)].filter(t => rightSpecs.includes(t)).length;
+  if (sharedWords < 2) return 0;
+  return (sharedWords + sharedSpecs * 1.5) / Math.max(leftWords.size + leftSpecs.length * 1.5, rightWords.size + rightSpecs.length * 1.5, 1);
+}
 /** Explicit associations are learned from saved records, without changing source documents. */
 export function rememberedGroups(records: PriceRecord[]) {
   const aliases = new Map<string,Set<string>>();
