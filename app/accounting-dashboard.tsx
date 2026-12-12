@@ -439,10 +439,17 @@ export default function AccountingDashboard() {
                 </form>
               </details>
               {payments.map((pay) => <p key={pay.id}>{pay.paid_on} · {money(pay.amount)} {pay.note}</p>)}
-              {open > 0 && <form className={`${grid} mt-3`} onSubmit={(event) => submit(event, "payment", { purchase_id: purchase.id })}>
-                <Input label="Monto del pago" name="amount" type="number" required /><Input label="Fecha del pago" name="paid_on" type="date" required defaultValue={today} max={today} />
-                <Input label="Nota" name="note" /><button className={`${subtle} self-end`} disabled={busy}>Registrar pago</button>
-              </form>}
+              {open > 0 && <>
+                <form className={`${grid} mt-3`} onSubmit={(event) => submit(event, "payment", { purchase_id: purchase.id })}>
+                  <Input label="Monto del pago" name="amount" type="number" required /><Input label="Fecha del pago" name="paid_on" type="date" required defaultValue={today} max={today} />
+                  <Input label="Nota" name="note" /><button className={`${subtle} self-end`} disabled={busy}>Registrar pago parcial</button>
+                </form>
+                <button type="button" className={`${button} mt-2 w-fit`} disabled={busy} onClick={() => void run(async () => {
+                  await call("payment", { purchase_id: purchase.id, amount: String(open), paid_on: today, note: "Pago completo" }, crypto.randomUUID());
+                  setNotice(`Pago completo de ${money(open)} registrado.`);
+                  try { await refresh(); } catch { setError("Pago completo registrado. Actualiza el panel para ver el cambio."); }
+                })}>Pagar saldo completo · {money(open)}</button>
+              </>}
             </details>;
           })}
         </section>
@@ -478,4 +485,5 @@ export default function AccountingDashboard() {
     </div>}
   </main>;
 }
+
 
