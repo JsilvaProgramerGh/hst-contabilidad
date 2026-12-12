@@ -403,7 +403,9 @@ export default function AccountingDashboard() {
                   <Input label="Monto del cobro" name="amount" type="number" required /><Input label="Fecha del cobro" name="paid_on" type="date" required defaultValue={today} max={today} />
                   <Input label="Nota" name="note" /><button className={`${subtle} self-end`} disabled={busy}>Registrar cobro</button>
                 </form>}
-                {balance.outstanding > 0 && !sale.pos && <details className="rounded-lg border border-slate-700 p-3"><summary className="cursor-pointer font-medium">Registrar retención de esta factura</summary><form className={`${grid} mt-3`} onSubmit={(event) => submit(event, "withholding", sale.legacy ? { legacy_id: sale.id } : { sale_id: sale.id })}>
+                {balance.outstanding > 0 && !sale.pos && <section className="grid gap-3 rounded-lg border border-emerald-700 bg-emerald-950/20 p-3">
+                  <div><h3 className="font-semibold">¿Te descontaron una retención?</h3><p className="text-sm text-slate-300">Regístrala aquí por separado del cobro. La nota «retenciones» en el cobro no registra ni descuenta ese valor.</p></div>
+                  <form className={grid} onSubmit={(event) => submit(event, "withholding", sale.legacy ? { legacy_id: sale.id } : { sale_id: sale.id })}>
                   <Input label="Retención de IVA" name="withheld_vat" type="number" />
                   <Input label="Retención de impuesto a la renta" name="withheld_income" type="number" />
                   <Input label="Fecha del comprobante" name="withheld_on" type="date" required defaultValue={today} max={today} />
@@ -411,7 +413,8 @@ export default function AccountingDashboard() {
                   <Input label="Nota" name="note" />
                   <button className={`${subtle} self-end`} disabled={busy}>Registrar retención</button>
                   <p className="text-sm text-slate-300 sm:col-span-2 lg:col-span-3">Regístrala por separado del dinero recibido y solo con base en el comprobante emitido por tu cliente. Si la diferencia entre factura y depósito incluye otros descuentos, no la registres como retención.</p>
-                </form></details>}
+                  </form>
+                </section>}
                 <div className="grid gap-1 text-sm text-slate-300">
                   <p>Venta neta {money(profit.netSales)} · Costo de productos {money(profit.productCost)} · Ganancia bruta {money(profit.grossProfit)}</p>
                   <p>Gastos asignados {money(profit.expense)} · Contribución neta {money(profit.contribution)} · Margen {profit.margin === null ? "sin datos completos" : `${profit.margin.toFixed(2)}%`}</p>
