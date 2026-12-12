@@ -423,7 +423,7 @@ export default function AccountingDashboard() {
                 </div>
                 {!sale.legacy && !sale.pos && <div className="grid gap-2 rounded-lg border border-slate-700 p-3">
                   <strong>Registrar costo manual por producto</strong>
-                  <p className="text-sm text-slate-300">Sin subir factura: guarda proveedor, costo e IVA y asígnalo a una línea de esta venta. Se agregará al historial de precios.</p>
+                  <p className="text-sm text-slate-300">Sin subir factura: guarda proveedor, costo e IVA y asígnalo a una línea de esta venta. Si aún no existe en el historial, se registrará como producto nuevo.</p>
                   {manualCostFor === sale.id ? <form className="grid gap-3" onSubmit={(event) => {
                     const fields = new FormData(event.currentTarget);
                     submit(event, "manual_cost", { sale_id: sale.id, has_vat: fields.get("has_vat") === "on", purchase_paid: fields.get("purchase_paid") === "on" }, () => setManualCostFor(null));
