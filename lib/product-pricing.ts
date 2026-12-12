@@ -2,7 +2,7 @@ import { productTerms, normalizeText } from './supplier-proformas';
 import { decimalInput } from './decimal-input';
 
 export type PriceRecord = {
-  id: string; product: string; details: string; group_key: string; supplier: string; reference: string;
+  id: string; product: string; details: string; group_key: string; supplier: string; supplier_ruc?: string; reference: string;
   dated: string; unit: string; pack: number; qty: number; buy: number | null; sell: number | null;
   buy_vat: number | null; sell_vat: number | null; credit: number | null; extra: number;
   availability: string; status: string; source?: string; expires?: string | null;
@@ -83,7 +83,7 @@ export function validatePriceRecord(input: Record<string, unknown>, allowMissing
   if (pack <= 0 || qty <= 0 || [buy_vat, sell_vat, credit].some(n => n !== null && n > 100)) throw new Error('Revisa cantidades y porcentajes (0 a 100).');
   const status = text('status'); const availability = text('availability');
   if (!['oferta','compra','venta'].includes(status) || !['disponible','no disponible','desconocida'].includes(availability)) throw new Error('Estado inválido.');
-  return { id, product, details:text('details'), supplier, reference:text('reference'), dated, unit:text('unit'), pack, qty,
+  return { id, product, details:text('details'), supplier, supplier_ruc:text('supplier_ruc',13), reference:text('reference'), dated, unit:text('unit'), pack, qty,
     group_key: text('group_key', 1000) || productKey(product, text('details')),
     buy:number('buy', true), sell:number('sell', true), buy_vat, sell_vat, credit, extra:number('extra', false, 2)!, status, availability };
 }

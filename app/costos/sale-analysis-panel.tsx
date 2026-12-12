@@ -12,7 +12,7 @@ type Draft={id:string;invoice:string;purchase_order:string;customer:string;dated
 type Summary=Pick<SaleAnalysis,'id'|'invoice'|'purchase_order'|'customer'|'dated'|'stage'>;
 const fresh=():Draft=>({id:crypto.randomUUID(),invoice:'',purchase_order:'',customer:'',dated:ecuadorDate(),stage:'prevista',notes:'',lines:[],expenses:[]});
 const toFields=(r:object):Fields=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v===null?'':String(v)]));
-const line=(date:string):Fields=>({id:crypto.randomUUID(),product:'',details:'',supplier:'',reference:'',dated:date,unit:'unidad',pack:'1',qty:'1',buy:'',sell:'',buy_vat:'',sell_vat:'',credit:'',extra:'0',availability:'desconocida',status:'oferta',group_key:''});
+const line=(date:string):Fields=>({id:crypto.randomUUID(),product:'',details:'',supplier:'',supplier_ruc:'',reference:'',dated:date,unit:'unidad',pack:'1',qty:'1',buy:'',sell:'',buy_vat:'',sell_vat:'',credit:'',extra:'0',availability:'desconocida',status:'oferta',group_key:''});
 const pct=(n:number|null)=>n===null?'Sin datos':`${n.toFixed(2)} %`;
 
 export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord[];onSaved:()=>Promise<void>}) {
@@ -73,7 +73,7 @@ export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord
         <button type="button" className={styles.secondary} disabled={!source} onClick={()=>{const r=records.find(r=>r.id===source);if(r){change({...draft,lines:[...draft.lines,{...toFields(r),id:crypto.randomUUID(),qty:'1',unit:r.unit||'unidad',dated:r.dated||draft.dated}]});setSource('');}}}>Agregar seleccionado</button>
       </div>
       {draft.lines.map((r,index)=><article className={styles.lineCard} key={r.id}><details><summary className={styles.productSummary}><strong>{r.product||`Producto ${index+1}`}</strong><span>{r.qty||'?'} × compra {r.buy?money(Number(r.buy.replace(',','.'))):'pendiente'} → venta {r.sell?money(Number(r.sell.replace(',','.'))):'pendiente'}</span><small>{r.supplier||'Falta factura de compra'} · Ganancia: {totals?money(totals.lines[index].gain):'pendiente'} · Editar</small></summary><div className={styles.lineHeading}><button type="button" className={styles.secondary} onClick={()=>change({...draft,lines:draft.lines.filter((_,i)=>i!==index)})}>Quitar producto {index+1}</button></div>
-        <div className={styles.form}>{inputRow(index,'product','Producto',false,true)}{inputRow(index,'supplier','Proveedor / lugar de compra')}{inputRow(index,'reference','Factura o proforma de compra')}
+        <div className={styles.form}>{inputRow(index,'product','Producto',false,true)}{inputRow(index,'supplier','Proveedor / lugar de compra')}{inputRow(index,'supplier_ruc','RUC del proveedor')}{inputRow(index,'reference','Factura o proforma de compra')}
           {inputRow(index,'qty','Cantidad destinada a esta venta',true,true)}{inputRow(index,'buy','Compra por presentación · sin IVA',true)}{inputRow(index,'sell','Venta por presentación · sin IVA',true)}
           {inputRow(index,'buy_vat','IVA compra (%)',true)}{inputRow(index,'sell_vat','IVA venta (%)',true)}{inputRow(index,'credit','Crédito IVA elegible (%)',true)}
         </div><details><summary>Especificaciones, presentación y costos por producto</summary><div className={styles.form}>{inputRow(index,'details','Especificaciones')}{inputRow(index,'unit','Unidad base',false,true)}{inputRow(index,'pack','Contenido por presentación',true,true)}{inputRow(index,'dated','Fecha de compra / precio')}{inputRow(index,'extra','Otros costos netos por presentación',true)}</div></details>

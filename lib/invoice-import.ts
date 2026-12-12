@@ -75,7 +75,7 @@ export function applyInvoice<T extends ImportDraft>(draft:T,source:InvoiceSource
     const convertedQty=item.quantity===null?null:Number((item.quantity/factor).toFixed(4));
     const row:PricingFields=existing?{...existing}:{id:crypto.randomUUID(),product:item.name,details:item.description||'',supplier:'',reference:'',dated:doc.issued||draft.dated,
       qty:value(item.quantity),unit:item.baseUnit||'unidad',pack:value(item.pack??1),buy:'',sell:'',buy_vat:'',sell_vat:'',credit:'',extra:'0',availability:'desconocida',status:'oferta',group_key:''};
-    if(source.mode==='compra')Object.assign(row,{supplier:doc.issuer.name||'',reference:doc.number||'',dated:doc.issued||draft.dated,buy:value(convertedUnit),buy_vat:value(item.vatRate),credit:''});
+    if(source.mode==='compra')Object.assign(row,{supplier:doc.issuer.name||'',supplier_ruc:doc.issuer.ruc||'',reference:doc.number||'',dated:doc.issued||draft.dated,buy:value(convertedUnit),buy_vat:value(item.vatRate),credit:''});
     else Object.assign(row,{sell:value(convertedUnit),sell_vat:value(item.vatRate),qty:value(convertedQty)});
     if(position>=0)next.lines[position]=row;else next.lines.push(row);
   }
