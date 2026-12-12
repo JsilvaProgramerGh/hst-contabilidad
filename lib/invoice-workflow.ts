@@ -59,4 +59,3 @@ export function applyPurchases<T extends ImportDraft>(draft:T,sources:InvoiceSou
   return {...next,lines:next.lines.map(r=>ids.has(r.id)?{...r,credit}:r),expenses:[...next.expenses,...expenses]};
 }
 
-

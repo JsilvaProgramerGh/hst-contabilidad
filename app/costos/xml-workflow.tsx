@@ -54,4 +54,3 @@ export default function XMLWorkflow({draft,onApply,disabled}:{draft:ImportDraft;
   </section>;
 }
 
-

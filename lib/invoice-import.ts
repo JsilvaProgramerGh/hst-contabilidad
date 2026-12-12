@@ -102,4 +102,3 @@ export function readSriXML(xml:string):ExtractedInvoice {
   const extra=all(invoice,'campoAdicional').find(e=>/orden.*compra|^oc$/i.test(e.getAttribute('nombre')||''));
   return checkedInvoice({documentType:'factura',number:[get(issuer,'estab'),get(issuer,'ptoEmi'),get(issuer,'secuencial')].filter(Boolean).join('-')||null,issued:parts?`${parts[3]}-${parts[2]}-${parts[1]}`:null,purchaseOrder:extra?.textContent||null,currency:get(info,'moneda'),issuer:{name:issuerName,ruc:issuerRuc},customer:{name:get(info,'razonSocialComprador'),ruc:get(info,'identificacionComprador')},subtotal:number(get(info,'totalSinImpuestos')),vatTotal:taxes.length&&vatKnown?round(taxes.reduce((n,t)=>n+t.amount!,0)):null,total:number(get(info,'importeTotal')),taxes,items,warnings:[]});
 }
-
