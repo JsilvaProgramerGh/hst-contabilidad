@@ -59,7 +59,8 @@ begin
     ) values (
       gen_random_uuid(), p_data->>'kind', btrim(p_data->>'supplier'), nullif(btrim(p_data->>'supplier_ruc'),''), btrim(p_data->>'reference'), line_reference,
       btrim(entry->>'description'), (p_data->>'issued')::date, line_qty, line_gross, line_vat, line_eligible, p_data->>'pdf_path'
-    );
+    )
+    on conflict on constraint account_purchases_supplier_reference_line_reference_key do nothing;
   end loop;
 end;
 $$;
@@ -68,4 +69,5 @@ revoke all on function public.hst_account_purchase_batch(uuid, jsonb) from publi
 grant execute on function public.hst_account_purchase_batch(uuid, jsonb) to service_role;
 
 commit;
+
 
