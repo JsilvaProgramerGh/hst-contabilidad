@@ -9,6 +9,7 @@ import { normalizeAccountingValues } from "@/lib/decimal-input";
 import styles from './accounting.module.css';
 import { Overview, TreasuryPanel } from './accounting-insights';
 import { treasurySummary, type Treasury } from '@/lib/treasury';
+import { readSriXML } from '@/lib/invoice-import';
 const panel = styles.panel;
 const field = styles.field;
 const button = styles.button;
@@ -44,6 +45,36 @@ function Lines({ lines, onChange }: { lines: { product: string; qty: string }[];
     <button type="button" className={`${subtle} w-fit`} disabled={lines.length >= 500} onClick={() => onChange([...lines, { product: "", qty: "1" }])}>Agregar línea</button>
   </div>;
 }
+type PurchaseDraftLine = { line_reference: string; description: string; qty: string; gross: string; vat: string; eligible: string };
+function PurchaseLines({ lines, onChange }: { lines: PurchaseDraftLine[]; onChange: (lines: PurchaseDraftLine[]) => void }) {
+  return <div className="grid gap-3">
+    {lines.map((line, index) => <fieldset key={index} className="grid gap-3 rounded-lg border border-slate-700 p-3">
+      <legend className="px-1 text-sm font-semibold">Producto {index + 1}</legend>
+      <div className={grid}>
+        <label className="grid gap-1 text-sm">Código o línea de factura
+          <input className={field} value={line.line_reference} onChange={event => onChange(lines.map((row, i) => i === index ? { ...row, line_reference: event.target.value } : row))} required />
+        </label>
+        <label className="grid gap-1 text-sm">Producto o gasto
+          <input className={field} value={line.description} onChange={event => onChange(lines.map((row, i) => i === index ? { ...row, description: event.target.value } : row))} required />
+        </label>
+        <label className="grid gap-1 text-sm">Cantidad
+          <input className={field} inputMode="decimal" value={line.qty} onChange={event => onChange(lines.map((row, i) => i === index ? { ...row, qty: event.target.value } : row))} required />
+        </label>
+        <label className="grid gap-1 text-sm">Costo total con IVA
+          <input className={field} inputMode="decimal" value={line.gross} onChange={event => onChange(lines.map((row, i) => i === index ? { ...row, gross: event.target.value } : row))} required />
+        </label>
+        <label className="grid gap-1 text-sm">IVA del producto
+          <input className={field} inputMode="decimal" value={line.vat} onChange={event => onChange(lines.map((row, i) => i === index ? { ...row, vat: event.target.value } : row))} />
+        </label>
+        <label className="grid gap-1 text-sm">IVA elegible para crédito (%)
+          <input className={field} inputMode="decimal" value={line.eligible} onChange={event => onChange(lines.map((row, i) => i === index ? { ...row, eligible: event.target.value } : row))} placeholder="Revisar" />
+        </label>
+      </div>
+      {lines.length > 1 && <button type="button" className={`${subtle} w-fit`} onClick={() => onChange(lines.filter((_, i) => i !== index))}>Quitar producto</button>}
+    </fieldset>)}
+    <button type="button" className={`${subtle} w-fit`} disabled={lines.length >= 200} onClick={() => onChange([...lines, { line_reference: String(lines.length + 1), description: "", qty: "1", gross: "", vat: "", eligible: "" }])}>Agregar producto</button>
+  </div>;
+}
 
 export default function AccountingDashboard() {
   const [today] = useState(ecuadorDate);
@@ -54,6 +85,15 @@ export default function AccountingDashboard() {
   const [custom, setCustom] = useState<Range>({ from: today, to: today });
   const [historic, setHistoric] = useState(false);
   const [lines, setLines] = useState([{ product: "", qty: "1" }]);
+  const saleForm = useRef<HTMLFormElement>(null);
+  const [saleXmlBusy, setSaleXmlBusy] = useState(false);
+  const [saleXmlError, setSaleXmlError] = useState("");
+  const [saleXmlNotice, setSaleXmlNotice] = useState("");
+  const purchaseForm = useRef<HTMLFormElement>(null);
+  const [purchaseLines, setPurchaseLines] = useState<PurchaseDraftLine[]>([{ line_reference: "1", description: "", qty: "1", gross: "", vat: "", eligible: "" }]);
+  const [purchaseXmlBusy, setPurchaseXmlBusy] = useState(false);
+  const [purchaseXmlError, setPurchaseXmlError] = useState("");
+  const [purchaseXmlNotice, setPurchaseXmlNotice] = useState("");
   const [edit, setEdit] = useState<Sale | null>(null);
   const [editLines, setEditLines] = useState(lines);
   const [busy, setBusy] = useState(false);
@@ -101,6 +141,66 @@ export default function AccountingDashboard() {
   async function refresh() {
     const data = await call<{ledger: Ledger;treasury:Treasury}>("load");
     setLedger(data.ledger);setTreasury(data.treasury);
+  }
+
+  async function fillSaleFromXML(file: File | undefined) {
+    if (!file) return;
+    setSaleXmlBusy(true); setSaleXmlError(""); setSaleXmlNotice("");
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error("Usa un XML de hasta 10 MB.");
+      const invoice = readSriXML(await file.text());
+      if (invoice.documentType !== "factura") throw new Error("El XML no corresponde a una factura.");
+      if (invoice.currency && !["USD", "DOLAR", "DÓLAR", "DOLARES", "DÓLARES", "DOLLAR"].includes(invoice.currency.toUpperCase())) throw new Error("La factura no está en USD. No se cargaron los importes.");
+      if (!invoice.items.length) throw new Error("La factura no contiene líneas de productos.");
+      const form = saleForm.current;
+      if (!form) throw new Error("No se encontró el formulario de factura.");
+      const values: Record<string, string> = {
+        number: invoice.number || "", customer: invoice.customer.name || "", customer_ruc: invoice.customer.ruc || "", issued: invoice.issued || "",
+        gross: invoice.total === null ? "" : String(invoice.total), vat: invoice.vatTotal === null ? "" : String(invoice.vatTotal),
+        discount: String(invoice.items.reduce((sum, item) => sum + (item.discount || 0), 0)),
+      };
+      for (const [name, value] of Object.entries(values)) {
+        const input = form.elements.namedItem(name);
+        if (input instanceof HTMLInputElement) input.value = value;
+      }
+      setLines(invoice.items.map((item) => ({ product: item.name, qty: item.quantity === null ? "" : String(item.quantity) })));
+      setSaleXmlNotice(`Se cargaron ${invoice.items.length} línea(s)${invoice.warnings.length ? `. Revisa: ${invoice.warnings.join(" ")}` : ". Revisa los datos antes de guardar."}`);
+    } catch (cause) {
+      setSaleXmlError(cause instanceof Error ? cause.message : "No se pudo leer el XML.");
+    } finally { setSaleXmlBusy(false); }
+  }
+
+  async function fillPurchaseFromXML(file: File | undefined) {
+    if (!file) return;
+    setPurchaseXmlBusy(true); setPurchaseXmlError(""); setPurchaseXmlNotice("");
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error("Usa un XML de hasta 10 MB.");
+      const invoice = readSriXML(await file.text());
+      if (invoice.documentType !== "factura") throw new Error("El XML no corresponde a una factura.");
+      if (invoice.currency && !["USD", "DOLAR", "DÓLAR", "DOLARES", "DÓLARES", "DOLLAR"].includes(invoice.currency.toUpperCase())) throw new Error("La factura no está en USD. No se cargaron los importes.");
+      if (!invoice.items.length) throw new Error("La factura no contiene líneas de productos.");
+      const form = purchaseForm.current;
+      if (!form) throw new Error("No se encontró el formulario de compra.");
+      for (const [name, value] of Object.entries({ supplier: invoice.issuer.name || "", supplier_ruc: invoice.issuer.ruc || "", reference: invoice.number || "", issued: invoice.issued || "" })) {
+        const input = form.elements.namedItem(name);
+        if (input instanceof HTMLInputElement) input.value = value;
+      }
+      const seenReferences = new Map<string, number>();
+      const imported = invoice.items.map((item, index) => {
+        const net = item.lineNet ?? (item.unitPrice !== null && item.quantity !== null ? item.unitPrice * item.quantity - (item.discount || 0) : null);
+        const lineVat = item.vatAmount ?? (net !== null && item.vatRate !== null ? Math.round((net * item.vatRate + Number.EPSILON) ) / 100 : null);
+        const code = item.code?.trim() || "";
+        const repeated = code ? (seenReferences.get(code) || 0) + 1 : 1;
+        if (code) seenReferences.set(code, repeated);
+        const lineReference = code ? (repeated === 1 ? code : `${code}-${repeated}`) : String(index + 1);
+        return { line_reference: lineReference, description: item.name, qty: item.quantity === null ? "" : String(item.quantity),
+          gross: net === null ? "" : String(Math.round((net + (lineVat || 0) + Number.EPSILON) * 100) / 100), vat: lineVat === null ? "" : String(lineVat), eligible: "" };
+      });
+      setPurchaseLines(imported);
+      setPurchaseXmlNotice(`Se cargaron ${imported.length} producto(s) de ${invoice.issuer.name || "el proveedor"}. Revisa los costos y confirma manualmente el porcentaje de IVA elegible. ${invoice.warnings.join(" ")}`.trim());
+    } catch (cause) {
+      setPurchaseXmlError(cause instanceof Error ? cause.message : "No se pudo leer el XML.");
+    } finally { setPurchaseXmlBusy(false); }
   }
 
   useEffect(() => {
@@ -197,9 +297,16 @@ export default function AccountingDashboard() {
 
       <div hidden={tab!=="sales"} className={styles.content}>
       <details className={panel}><summary className="cursor-pointer font-semibold">Registrar factura de venta</summary>
-        <form className="grid gap-3" onSubmit={(event) => submit(event, "sale", { lines }, () => setLines([{ product: "", qty: "1" }]))}>
+        <form ref={saleForm} className="grid gap-3" onSubmit={(event) => submit(event, "sale", { lines }, () => setLines([{ product: "", qty: "1" }]))}>
+          <label className="grid gap-1 text-sm">Cargar factura XML del SRI para completar los campos
+            <input className={field} type="file" accept=".xml,application/xml,text/xml" disabled={saleXmlBusy || busy} onChange={(event) => { void fillSaleFromXML(event.target.files?.[0]); event.target.value = ""; }} />
+          </label>
+          {saleXmlBusy && <p role="status" className="text-sm text-slate-300">Leyendo XML…</p>}
+          {saleXmlError && <p role="alert" className="text-sm text-rose-300">{saleXmlError}</p>}
+          {saleXmlNotice && <p role="status" className="text-sm text-slate-300">{saleXmlNotice}</p>}
+          <p className="text-sm text-slate-300">El XML completa la factura y sus productos. No registra un cobro: cuando recibas el dinero, anótalo en la factura como cobro.</p>
           <div className={grid}>
-            <Input label="Número de factura" name="number" required /><Input label="Cliente" name="customer" required />
+            <Input label="Número de factura" name="number" required /><Input label="Cliente" name="customer" required /><Input label="RUC o cédula del cliente" name="customer_ruc" />
             <Input label="Fecha de emisión" name="issued" type="date" required defaultValue={today} /><Input label="Vencimiento" name="due" type="date" />
             <Input label="Total con IVA" name="gross" type="number" required /><Input label="IVA cobrado (0 si aplica)" name="vat" type="number" />
             <Input label="Descuento ya incluido en el total" name="discount" type="number" />
@@ -213,18 +320,23 @@ export default function AccountingDashboard() {
       </div>
       <div hidden={tab!=="purchases"} className={styles.content}>
       <details className={panel}><summary className="cursor-pointer font-semibold">Registrar compra o gasto con comprobante</summary>
-        <form className="grid gap-3" onSubmit={(event) => submit(event, "purchase")}>
+        <form ref={purchaseForm} className="grid gap-3" onSubmit={(event) => submit(event, "purchase_batch", { lines: purchaseLines }, () => {
+          setPurchaseLines([{ line_reference: "1", description: "", qty: "1", gross: "", vat: "", eligible: "" }]);
+        })}>
+          <label className="grid gap-1 text-sm">Subir factura XML del SRI para completar proveedor, fecha y productos
+            <input className={field} type="file" accept=".xml,application/xml,text/xml" disabled={purchaseXmlBusy || busy} onChange={(event) => { void fillPurchaseFromXML(event.target.files?.[0]); event.target.value = ""; }} />
+          </label>
+          {purchaseXmlBusy && <p role="status" className="text-sm text-slate-300">Leyendo XML…</p>}
+          {purchaseXmlError && <p role="alert" className="text-sm text-rose-300">{purchaseXmlError}</p>}
+          {purchaseXmlNotice && <p role="status" className="text-sm text-slate-300">{purchaseXmlNotice}</p>}
           <div className={grid}>
             <Select name="kind" label="Tipo"><option value="producto">Producto</option><option value="gasto">Gasto asignable</option></Select>
-            <Input label="Proveedor" name="supplier" required /><Input label="Factura o referencia de soporte" name="reference" required />
-            <Input label="Línea del comprobante" name="line_reference" required defaultValue="1" /><Input label="Detalle" name="description" required />
+            <Input label="Proveedor (emisor de la factura)" name="supplier" required /><Input label="RUC del proveedor" name="supplier_ruc" /><Input label="Factura o referencia de soporte" name="reference" required />
             <Input label="Fecha del comprobante" name="issued" type="date" required defaultValue={today} />
-            <Input label="Cantidad disponible (1 para repartir un gasto)" name="qty" type="number" required defaultValue="1" />
-            <Input label="Costo total con IVA" name="gross" type="number" required /><Input label="IVA del comprobante (0 si aplica)" name="vat" type="number" />
-            <Input label="% de IVA elegible para crédito (0 a 100)" name="eligible" type="number" />
           </div>
           <AttachmentInput />
-          <p className="text-sm text-slate-300">Deja el IVA o su porcentaje vacío si falta información. Documenta la elegibilidad antes de usar el crédito.</p>
+          <PurchaseLines lines={purchaseLines} onChange={setPurchaseLines} />
+          <p className="text-sm text-slate-300">Revisa cada línea. El XML no confirma que la compra esté pagada; registra el pago desde la factura cuando ocurra. Confirma manualmente el porcentaje de IVA elegible antes de usarlo como crédito.</p>
           <button className={`${button} w-fit`} disabled={busy}>Guardar comprobante</button>
         </form>
       </details>
@@ -255,6 +367,7 @@ export default function AccountingDashboard() {
               <summary className="cursor-pointer font-medium">{sale.number || "Sin número"} · {sale.customer || "Cliente sin nombre"} · {sale.issued} · {money(sale.gross)} · {status}</summary>
               <div className="mt-3 grid gap-3">
                 {sale.legacy && sale.issued < startDate && !historical && <p>Saldo inicial importado.</p>}
+                {sale.customer_ruc && <p>RUC o cédula del cliente: {sale.customer_ruc}</p>}
                 <p>Vencimiento {sale.due || "sin registrar"} · IVA {money(sale.vat)} · Descuento {money(sale.discount)}</p>
                 {!sale.pos && <p>Pagado {money(balance.paid)} · Pendiente {money(balance.outstanding)}</p>}
                 {sale.paidFlag && !paymentsFor(sale, ledger.payments).length && <p>Marcada pagada en el registro anterior. Falta fecha de cobro.</p>}
@@ -312,7 +425,7 @@ export default function AccountingDashboard() {
             const open = Math.max(0, Math.round((purchase.gross - payments.reduce((sum, row) => sum + row.amount, 0)) * 100) / 100);
             return <details key={purchase.id} className="rounded-lg border border-slate-700 p-3">
               <summary className="cursor-pointer">{purchase.supplier} · {purchase.reference} · {purchase.description} · {money(open)} pendiente</summary>
-              <p>Fecha {purchase.issued} · Total {money(purchase.gross)} · IVA {money(purchase.vat)}</p>
+              <p>Fecha {purchase.issued} · RUC proveedor {purchase.supplier_ruc || "sin registrar"} · Total {money(purchase.gross)} · IVA {money(purchase.vat)}</p>
               {purchase.attachment && <button className={subtle} disabled={busy} onClick={() => void run(async () => {
                 const { url } = await call<{ url: string }>("attachment", { document_id: purchase.id, kind: "purchase" });
                 location.assign(url);
@@ -365,3 +478,4 @@ export default function AccountingDashboard() {
     </div>}
   </main>;
 }
+

@@ -9,11 +9,11 @@ export type Period = keyof typeof periods;
 export type Line = { line: number; product: string; qty: number };
 export type Sale = {
   id: string; number: string; customer: string; issued: string; due: string | null; gross: number;
-  vat: number | null; discount: number | null; lines: Line[]; legacy?: boolean; paidFlag?: boolean; attachment?: boolean; pos?: boolean;
+  vat: number | null; discount: number | null; lines: Line[]; customer_ruc?: string | null; legacy?: boolean; paidFlag?: boolean; attachment?: boolean; pos?: boolean;
 };
 export type Purchase = {
   id: string; kind: "producto" | "gasto"; supplier: string; reference: string; line_reference: string;
-  description: string; issued: string; qty: number; gross: number; vat: number | null; eligible: number | null; attachment?: boolean;
+  description: string; issued: string; qty: number; gross: number; vat: number | null; eligible: number | null; supplier_ruc?: string | null; attachment?: boolean;
 };
 export type Payment = {
   id: string; sale_id: string | null; legacy_id: string | null; purchase_id: string | null;
@@ -141,3 +141,4 @@ export function summarize(ledger: Ledger, range: Range, historical: boolean, tod
     vatEstimate: output === null || input === null || unclassifiedVAT ? null : round(output - input),
   };
 }
+

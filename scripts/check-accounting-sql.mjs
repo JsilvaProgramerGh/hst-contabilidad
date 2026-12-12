@@ -29,7 +29,9 @@ try {
   const migration = await readFile(new URL("../docs/accounting-periods.sql", import.meta.url), "utf8");
   await db.exec(migration);
   await db.exec(migration);
+  await db.exec(await readFile(new URL("../docs/accounting-xml-batch.sql", import.meta.url), "utf8"));
   const execute = (id, data) => db.query("select public.hst_account_write($1,$2::jsonb)", [id, JSON.stringify(data)]);
+  const executePurchaseBatch = (id, data) => db.query("select public.hst_account_purchase_batch($1,$2::jsonb)", [id, JSON.stringify(data)]);
   const sale = randomUUID(), purchase = randomUUID();
   const invoice = { action: "sale", number: "PR-1", customer: "Cliente sintético", issued: "2026-11-24", due: "2026-12-01",
     gross: "115", pdf_path: "accounting/fixture.pdf", vat: "15", discount: "0", lines: [{ product: "Vaso de prueba", qty: "2" }] };
@@ -64,13 +66,27 @@ try {
   await execute(sale2, { ...invoice, number: "PR-2", lines: [{ product: "Vaso de prueba", qty: "4" }] });
   await assert.rejects(execute(randomUUID(), { action: "allocate", sale_id: sale2, purchase_id: purchase, line: 1, qty: "3" }), /cantidad disponible/);
   await execute(randomUUID(), { action: "payment", purchase_id: purchase, amount: "20", paid_on: "2026-11-24" });
+  const batchId = randomUUID();
+  const batch = { action: "purchase_batch", kind: "producto", supplier: "Proveedor XML", reference: "001-001-000000123",
+    issued: "2026-11-24", lines: [
+      { line_reference: "MAT-500", description: "Matraz 500 ml", qty: "2", gross: "11.5", vat: "1.5", eligible: "" },
+      { line_reference: "SAL-1", description: "Sal de mesa", qty: "1", gross: "2.25", vat: "0", eligible: "" },
+    ] };
+  await executePurchaseBatch(batchId, batch);
+  await executePurchaseBatch(batchId, batch);
+  assert.equal((await db.query("select count(*)::integer total from account_purchases where reference='001-001-000000123'")).rows[0].total, 2);
+  await assert.rejects(executePurchaseBatch(batchId, { ...batch, supplier: "Proveedor cambiado" }), /otros datos/);
+  const badBatchId = randomUUID();
+  await assert.rejects(executePurchaseBatch(badBatchId, { ...batch, reference: "001-001-000000124", lines: [batch.lines[0], { ...batch.lines[1], line_reference: "MAT-500" }] }), /duplicate key/);
+  assert.equal((await db.query("select count(*)::integer total from account_purchases where reference='001-001-000000124'")).rows[0].total, 0);
   const share = randomUUID();
   await execute(share, { action: "share", digest: "fixture", from: "2026-11-01", to: "2026-11-30", expires: "2026-12-31" });
   await execute(randomUUID(), { action: "revoke", share_id: share });
   assert.equal((await db.query("select revoked from account_shares")).rows[0].revoked, true);
   assert.equal(Number((await db.query("select sum(amount) total from account_payments where sale_id is not null")).rows[0].total), 115);
   assert.equal(Number((await db.query("select sum(qty) total from account_allocations")).rows[0].total), 2);
-  console.log("PGlite: repeat migration, role isolation, legacy and new payments, retries, overpayments, allocation and revocation passed.");
+  console.log("PGlite: accounting migrations, role isolation, payments, allocations, revocation and atomic purchase XML batches passed.");
 } finally {
   await db.close();
 }
+

@@ -15,6 +15,13 @@ export function normalizeAccountingValues(values: Record<string, unknown>) {
   for (const name of ['gross','vat','discount','amount','opening_main','opening_petty','opening_capital','working_reserve','other_reserve','tax_reserve','qty','eligible']) {
     if (Object.hasOwn(result,name)) result[name] = decimalInput(result[name], ['qty','eligible'].includes(name) ? 4 : 2);
   }
-  if (Array.isArray(result.lines)) result.lines = result.lines.map(line => ({ ...line, qty: decimalInput(line.qty,4) }));
+  if (Array.isArray(result.lines)) result.lines = result.lines.map(line => {
+    const normalized = { ...line };
+    for (const name of ['qty','gross','vat','eligible']) {
+      if (Object.hasOwn(normalized,name)) normalized[name] = decimalInput(normalized[name], name === 'qty' || name === 'eligible' ? 4 : 2);
+    }
+    return normalized;
+  });
   return result;
 }
+
