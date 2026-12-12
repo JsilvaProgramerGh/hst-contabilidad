@@ -60,7 +60,7 @@ export function applyInvoice<T extends ImportDraft>(draft:T,source:InvoiceSource
     next.expenses.push({id:crypto.randomUUID(),description:doc.items.map(i=>i.name).join(', ').slice(0,400)||'Gasto del comprobante',supplier:doc.issuer.name||'',reference:doc.number||'',net:value(doc.subtotal),vat:value(doc.vatTotal),credit:''});
     return next;
   }
-  if(!selections.length)throw new Error('Selecciona al menos un producto.');
+  if(!selections.length){if(source.mode==='compra')return next;throw new Error('Selecciona al menos un producto.');}
   const targets=selections.map(s=>s.target).filter(Boolean);if(new Set(targets).size!==targets.length)throw new Error('No asignes dos productos distintos a la misma línea; sepáralos para conservar sus costos.');
   if(source.mode==='venta')for(const [key,incoming] of [['invoice',doc.number],['purchase_order',doc.purchaseOrder],['customer',doc.customer.name],['dated',doc.issued]] as const){if(incoming&&(replaceHeader||!next[key]))next[key]=incoming;}
   for(const {index,target} of selections){
@@ -102,3 +102,4 @@ export function readSriXML(xml:string):ExtractedInvoice {
   const extra=all(invoice,'campoAdicional').find(e=>/orden.*compra|^oc$/i.test(e.getAttribute('nombre')||''));
   return checkedInvoice({documentType:'factura',number:[get(issuer,'estab'),get(issuer,'ptoEmi'),get(issuer,'secuencial')].filter(Boolean).join('-')||null,issued:parts?`${parts[3]}-${parts[2]}-${parts[1]}`:null,purchaseOrder:extra?.textContent||null,currency:get(info,'moneda'),issuer:{name:issuerName,ruc:issuerRuc},customer:{name:get(info,'razonSocialComprador'),ruc:get(info,'identificacionComprador')},subtotal:number(get(info,'totalSinImpuestos')),vatTotal:taxes.length&&vatKnown?round(taxes.reduce((n,t)=>n+t.amount!,0)):null,total:number(get(info,'importeTotal')),taxes,items,warnings:[]});
 }
+
