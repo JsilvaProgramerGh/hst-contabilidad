@@ -55,7 +55,7 @@ async function invoiceLedger(db: Client) {
       id: "legacy-" + row.id, sale_id: null, legacy_id: string(row.factura_id), purchase_id: null,
       amount: number(row.monto), paid_on: recordDate(string(row.fecha)), note: string(row.nota) || null,
     }))].sort((a, b) => b.paid_on.localeCompare(a.paid_on)),
-    withholdings: withholdings.map(row => ({...row, legacy_id:row.legacy_id===null?null:string(row.legacy_id), withheld_vat:number(row.withheld_vat), withheld_income:number(row.withheld_income)})),
+    withholdings: withholdings.map(row => ({...row, legacy_id:row.legacy_id===null?null:string(row.legacy_id), withheld_vat:number(row.withheld_vat), withheld_income:number(row.withheld_income), withheld_unclassified:number(row.withheld_unclassified)})),
   };
 }
 
