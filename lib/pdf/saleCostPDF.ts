@@ -45,7 +45,7 @@ export function saleCostPDF(analysis:SaleAnalysis,options:{detailed?:boolean}={}
   title('2. Productos, compra y venta');
   autoTable(doc,{...base,startY:y,head:[['Producto / proveedor','Cant.','Compra unit.','Venta unit.','Costo total','Venta neta','Ganancia']],
     body:analysis.lines.map((r,i)=>{const p=totals.lines[i];return [
-      `${r.product}${r.details?`\n${r.details}`:''}\nProveedor: ${r.supplier}\nCompra: ${r.reference||'sin referencia'} · ${r.dated}\nPresentación: ${r.pack} ${r.unit}\nAumento: ${percent(p.markup)}`,
+      `${r.product}${r.details?`\n${r.details}`:''}\nProveedor: ${r.supplier}${r.supplier_ruc?` · RUC ${r.supplier_ruc}`:''}\nCompra: ${r.reference||'sin referencia'} · ${r.dated}\nPresentación: ${r.pack} ${r.unit}\nAumento: ${percent(p.markup)}`,
       String(r.qty),money(r.buy),money(r.sell),money(p.cost),money(p.sell),money(p.gain),
     ];}),columnStyles:{0:{cellWidth:61},1:{cellWidth:12,halign:'right'},2:{cellWidth:21,halign:'right'},3:{cellWidth:21,halign:'right'},4:{cellWidth:23,halign:'right'},5:{cellWidth:22,halign:'right'},6:{cellWidth:22,halign:'right'}}});y=after();
   title('3. Detalle de gastos adicionales');
