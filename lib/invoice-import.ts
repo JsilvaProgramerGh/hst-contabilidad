@@ -60,7 +60,7 @@ export function applyInvoice<T extends ImportDraft>(draft:T,source:InvoiceSource
     next.expenses.push({id:crypto.randomUUID(),description:doc.items.map(i=>i.name).join(', ').slice(0,400)||'Gasto del comprobante',supplier:doc.issuer.name||'',reference:doc.number||'',net:value(doc.subtotal),vat:value(doc.vatTotal),credit:''});
     return next;
   }
-  if(!selections.length)throw new Error('Selecciona al menos un producto.');
+  if(!selections.length){if(source.mode==='compra')return next;throw new Error('Selecciona al menos un producto.');}
   const targets=selections.map(s=>s.target).filter(Boolean);if(new Set(targets).size!==targets.length)throw new Error('No asignes dos productos distintos a la misma línea; sepáralos para conservar sus costos.');
   if(source.mode==='venta')for(const [key,incoming] of [['invoice',doc.number],['purchase_order',doc.purchaseOrder],['customer',doc.customer.name],['dated',doc.issued]] as const){if(incoming&&(replaceHeader||!next[key]))next[key]=incoming;}
   for(const {index,target} of selections){
