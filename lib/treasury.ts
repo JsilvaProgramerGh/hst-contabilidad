@@ -22,7 +22,7 @@ export function treasurySummary(ledger: Ledger, treasury: Treasury, today: strin
   const capital = s ? round(s.opening_capital + total('contribution') - total('capital_return')) : null;
   // A period filter never resets cash or hides an existing purchase obligation.
   const payable = round(ledger.purchases.filter(p => p.issued <= today).reduce((a,p) => a + Math.max(0,p.gross - ledger.payments.filter(e => e.purchase_id === p.id && e.paid_on <= today).reduce((n,e) => n + e.amount,0)),0));
-  const receivable = round(ledger.sales.filter(s => !s.pos && s.issued <= today && (s.issued >= startDate || (s.legacy && s.issued.startsWith('2026-11')))).reduce((a,s) => a + saleBalance(s, ledger.payments.filter(p => p.paid_on <= today)).outstanding,0));
+  const receivable = round(ledger.sales.filter(s => !s.pos && s.issued <= today && (s.issued >= startDate || (s.legacy && s.issued.startsWith('2026-11')))).reduce((a,s) => a + saleBalance(s, ledger.payments.filter(p => p.paid_on <= today), ledger.withholdings.filter(w => w.withheld_on <= today)).outstanding,0));
   const tax = s?.tax_reserve ?? (all.vatEstimate === null ? null : Math.max(0, all.vatEstimate));
   const reserved = s && tax !== null ? round(s.working_reserve + s.other_reserve + tax + payable) : null;
   const surplus = liquid === null || reserved === null || main === null || petty === null || main < 0 || petty < 0 ? null : round(liquid - reserved);
@@ -36,3 +36,4 @@ export function periodContribution(ledger: Ledger, sales: Ledger['sales']) {
   const profits = sales.map(s => saleProfit(s, ledger.purchases, ledger.allocations).contribution);
   return profits.some(p => p === null) ? null : round((profits as number[]).reduce((a,b) => a+b,0));
 }
+

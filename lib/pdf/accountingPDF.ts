@@ -37,7 +37,7 @@ export function accountingPDF(pending: Pending[], range: Range, metrics?: [strin
     ];
   });
   autoTable(doc, { ...base, startY: y,
-    head: [["Factura", "Cliente", "Emisión / vencimiento", "Total", "Pagado", "Pendiente"]],
+    head: [["Factura", "Cliente", "Emisión / vencimiento", "Total", "Cobrado + retenido", "Pendiente"]],
     body: body.length ? body : [[{ content: "Sin facturas pendientes", colSpan: 6 }]],
     foot: [[{ content: `${pending.length} facturas · Total pendiente`, colSpan: 5 }, money(total)]],
     showFoot: "lastPage", footStyles: { fillColor: "#155e63" },
@@ -51,3 +51,4 @@ export function accountingPDF(pending: Pending[], range: Range, metrics?: [strin
   }
   return doc;
 }
+

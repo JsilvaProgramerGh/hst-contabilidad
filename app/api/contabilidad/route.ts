@@ -53,7 +53,7 @@ export async function POST(request: Request) {
       if (signed.error) throw signed.error;
       return reply({ path, token: signed.data.token });
     }
-    if (!uuid.test(String(id)) || !["sale", "legacy_details", "purchase", "purchase_batch", "purchase_vat", "sale_vat", "payment", "allocate", "cash", "share", "revoke", "treasury_settings", "treasury_entry"].includes(action)) {
+    if (!uuid.test(String(id)) || !["sale", "legacy_details", "purchase", "purchase_batch", "purchase_vat", "sale_vat", "payment", "withholding", "allocate", "cash", "share", "revoke", "treasury_settings", "treasury_entry"].includes(action)) {
       return reply({ error: "Operación inválida." }, 400);
     }
     let payload = { ...values, action };
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
       token = createHmac("sha256", key).update(`accounting-share:${id}`).digest("hex");
       payload = { action, digest: tokenDigest(token), from: values.from, to: values.to, expires: values.expires };
     }
-    const rpc = action.startsWith("treasury_") ? "hst_treasury_write" : action === "purchase_batch" ? "hst_account_purchase_batch" : "hst_account_write";
+    const rpc = action.startsWith("treasury_") ? "hst_treasury_write" : action === "purchase_batch" ? "hst_account_purchase_batch" : action === "withholding" ? "hst_account_withholding_write" : "hst_account_write";
     const { error } = await db.rpc(rpc, { p_id: id, p_data: payload });
     if (error) {
       if (error.code === "P0001") return reply({ error: error.message }, 409);
@@ -87,4 +87,5 @@ export async function POST(request: Request) {
     return reply({ error: "No se pudo completar la operación contable." }, 502);
   }
 }
+
 
