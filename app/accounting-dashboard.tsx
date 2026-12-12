@@ -96,6 +96,7 @@ export default function AccountingDashboard() {
   const [purchaseXmlNotice, setPurchaseXmlNotice] = useState("");
   const [edit, setEdit] = useState<Sale | null>(null);
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
+  const [manualCostFor, setManualCostFor] = useState<string | null>(null);
   const [editLines, setEditLines] = useState(lines);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -420,6 +421,28 @@ export default function AccountingDashboard() {
                   <p>Venta neta {money(profit.netSales)} · Costo de productos {money(profit.productCost)} · Ganancia bruta {money(profit.grossProfit)}</p>
                   <p>Gastos asignados {money(profit.expense)} · Contribución neta {money(profit.contribution)} · Margen {profit.margin === null ? "sin datos completos" : `${profit.margin.toFixed(2)}%`}</p>
                 </div>
+                {!sale.legacy && !sale.pos && <div className="grid gap-2 rounded-lg border border-slate-700 p-3">
+                  <strong>Registrar costo manual por producto</strong>
+                  <p className="text-sm text-slate-300">Sin subir factura: guarda proveedor, costo e IVA y asígnalo a una línea de esta venta. Se agregará al historial de precios.</p>
+                  {manualCostFor === sale.id ? <form className="grid gap-3" onSubmit={(event) => {
+                    const fields = new FormData(event.currentTarget);
+                    submit(event, "manual_cost", { sale_id: sale.id, has_vat: fields.get("has_vat") === "on", purchase_paid: fields.get("purchase_paid") === "on" }, () => setManualCostFor(null));
+                  }}>
+                    <div className={grid}>
+                      <Input label="Proveedor" name="supplier" required defaultValue="Proveedor sin registrar" />
+                      <Input label="Fecha de compra" name="issued" type="date" required defaultValue={today} max={today} />
+                      <Select name="line" label="Producto de la venta"><option value="">Seleccionar producto</option>{sale.lines.map((line) => <option key={line.line} value={String(line.line)}>{line.product} · {line.qty} en la venta</option>)}</Select>
+                      <Input label="Cantidad comprada para esta línea" name="qty" type="number" required defaultValue="1" />
+                      <Input label="Costo por unidad sin IVA" name="unit_cost" type="number" required />
+                      <Input label="IVA pagado por unidad (si aplica)" name="vat_per_unit" type="number" defaultValue="0" />
+                      <Select name="eligible" label="Crédito de IVA"><option value="0">No descontar como crédito</option><option value="100">100% confirmado y elegible</option></Select>
+                    </div>
+                    <label className="flex items-center gap-2"><input className="h-5 w-5 accent-emerald-400" type="checkbox" name="has_vat" /> Pagué IVA en esta compra</label>
+                    <label className="flex items-center gap-2"><input className="h-5 w-5 accent-emerald-400" type="checkbox" name="purchase_paid" defaultChecked /> La compra ya está pagada</label>
+                    <p className="text-sm text-slate-300">El IVA solo se toma como crédito si marcas la opción elegible y tienes respaldo válido. Si la compra está pagada, se registra también su salida de caja.</p>
+                    <div className="flex gap-2"><button className={subtle} disabled={busy}>Guardar y asignar costo</button><button type="button" className={subtle} onClick={() => setManualCostFor(null)}>Cancelar</button></div>
+                  </form> : <button type="button" className={`${subtle} w-fit`} onClick={() => setManualCostFor(sale.id)}>+ Agregar costo manual</button>}
+                </div>}
                 {!sale.legacy && !sale.pos && ledger.purchases.length > 0 && <form className={grid} onSubmit={(event) => submit(event, "allocate", { sale_id: sale.id })}>
                   <Select name="purchase_id" label="Comprobante de costo"><option value="">Seleccionar</option>{ledger.purchases.map((lot) => <option key={lot.id} value={lot.id}>
                     {lot.reference} · {lot.description} · {Number((lot.qty - ledger.allocations.filter((row) => row.purchase_id === lot.id).reduce((sum, row) => sum + row.qty, 0)).toFixed(4))} disponibles
