@@ -4,6 +4,7 @@ create table if not exists public.account_sales (
  id uuid primary key,
  number text not null unique check (btrim(number) <> ''),
  customer text not null check (btrim(customer) <> ''),
+ customer_ruc text,
  issued date not null,
  due date check (due >= issued),
  gross numeric(14,2) not null check (gross > 0 and gross <> 'NaN'::numeric),
@@ -11,6 +12,7 @@ create table if not exists public.account_sales (
  discount numeric(14,2) check (discount >= 0 and discount <> 'NaN'::numeric)
 );
 alter table public.account_sales add column if not exists pdf_path text;
+alter table public.account_sales add column if not exists customer_ruc text;
 create table if not exists public.account_sale_lines (
  sale_id uuid not null references public.account_sales(id),
  line integer not null,
@@ -22,6 +24,7 @@ create table if not exists public.account_purchases (
  id uuid primary key,
  kind text not null check (kind in ('producto','gasto')),
  supplier text not null check (btrim(supplier) <> ''),
+ supplier_ruc text,
  reference text not null check (btrim(reference) <> ''),
  line_reference text not null check (btrim(line_reference) <> ''),
  description text not null check (btrim(description) <> ''),
@@ -33,6 +36,7 @@ create table if not exists public.account_purchases (
  unique (supplier, reference, line_reference)
 );
 alter table public.account_purchases add column if not exists pdf_path text;
+alter table public.account_purchases add column if not exists supplier_ruc text;
 create table if not exists public.account_allocations (
  sale_id uuid not null references public.account_sales(id),
  line integer,
@@ -131,15 +135,15 @@ begin
    if exists(select 1 from public.facturas where numero = btrim(p_data->>'number')) then
      raise exception 'El número ya existe en las facturas importadas.' using errcode='P0001';
    end if;
-   insert into public.account_sales(id,number,customer,issued,due,gross,vat,discount,pdf_path)
-   values(p_id,btrim(p_data->>'number'),btrim(p_data->>'customer'),(p_data->>'issued')::date,
+   insert into public.account_sales(id,number,customer,customer_ruc,issued,due,gross,vat,discount,pdf_path)
+   values(p_id,btrim(p_data->>'number'),btrim(p_data->>'customer'),nullif(btrim(p_data->>'customer_ruc'),''),(p_data->>'issued')::date,
      nullif(p_data->>'due','')::date,(p_data->>'gross')::numeric,nullif(p_data->>'vat','')::numeric,nullif(p_data->>'discount','')::numeric,p_data->>'pdf_path');
    insert into public.account_sale_lines
    select p_id, position::integer, btrim(entry->>'product'), (entry->>'qty')::numeric
    from jsonb_array_elements(p_data->'lines') with ordinality as x(entry,position);
  when 'purchase' then
-   insert into public.account_purchases(id,kind,supplier,reference,line_reference,description,issued,qty,gross,vat,eligible,pdf_path)
-   values(p_id,p_data->>'kind',btrim(p_data->>'supplier'),btrim(p_data->>'reference'),btrim(p_data->>'line_reference'),
+   insert into public.account_purchases(id,kind,supplier,supplier_ruc,reference,line_reference,description,issued,qty,gross,vat,eligible,pdf_path)
+   values(p_id,p_data->>'kind',btrim(p_data->>'supplier'),nullif(btrim(p_data->>'supplier_ruc'),''),btrim(p_data->>'reference'),btrim(p_data->>'line_reference'),
      btrim(p_data->>'description'),(p_data->>'issued')::date,quantity,(p_data->>'gross')::numeric,
      nullif(p_data->>'vat','')::numeric,nullif(p_data->>'eligible','')::numeric,p_data->>'pdf_path');
  when 'purchase_vat' then
@@ -245,3 +249,4 @@ end $$;
 
 notify pgrst, 'reload schema';
 commit;
+
