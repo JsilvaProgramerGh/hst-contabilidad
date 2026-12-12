@@ -3,7 +3,7 @@
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ecuadorDate, money, paymentsFor, withholdingsFor, pendingInvoices, periods, rangeFor, saleBalance, saleProfit, startDate,
-  summarize, type Ledger, type Period, type Range, type Sale } from "@/lib/accounting";
+  summarize, type Ledger, type Period, type Range, type Sale, type Payment } from "@/lib/accounting";
 
 import { normalizeAccountingValues } from "@/lib/decimal-input";
 import styles from './accounting.module.css';
@@ -95,6 +95,7 @@ export default function AccountingDashboard() {
   const [purchaseXmlError, setPurchaseXmlError] = useState("");
   const [purchaseXmlNotice, setPurchaseXmlNotice] = useState("");
   const [edit, setEdit] = useState<Sale | null>(null);
+  const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
   const [editLines, setEditLines] = useState(lines);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -397,24 +398,24 @@ export default function AccountingDashboard() {
                   <Lines lines={editLines} onChange={setEditLines} />
                   <div className="flex gap-2"><button className={button} disabled={busy}>Guardar detalle</button><button type="button" className={subtle} onClick={() => setEdit(null)}>Cancelar</button></div>
                 </form>}
-                {paymentsFor(sale, ledger.payments).length > 0 && <ul className="list-disc pl-5">{paymentsFor(sale, ledger.payments).map((pay) => <li key={pay.id}>{pay.paid_on || "Fecha desconocida"} · {money(pay.amount)} {pay.note}</li>)}</ul>}
-                {withholdingsFor(sale, ledger.withholdings).length > 0 && <div className="rounded-lg border border-slate-700 p-3"><strong>Retenciones registradas</strong><ul className="list-disc pl-5">{withholdingsFor(sale, ledger.withholdings).map((item) => <li key={item.id}>{item.withheld_on} · IVA {money(item.withheld_vat)} · Impuesto a la renta {money(item.withheld_income)}{item.reference ? ` · Comprobante ${item.reference}` : ""}{item.note ? ` · ${item.note}` : ""}</li>)}</ul></div>}
-                {balance.outstanding > 0 && !sale.pos && <form className={grid} onSubmit={(event) => submit(event, "payment", sale.legacy ? { legacy_id: sale.id } : { sale_id: sale.id })}>
-                  <Input label="Monto del cobro" name="amount" type="number" required /><Input label="Fecha del cobro" name="paid_on" type="date" required defaultValue={today} max={today} />
-                  <Input label="Nota" name="note" /><button className={`${subtle} self-end`} disabled={busy}>Registrar cobro</button>
+                {paymentsFor(sale, ledger.payments).length > 0 && <ul className="grid gap-2">{paymentsFor(sale, ledger.payments).map((pay) => <li key={pay.id} className="flex flex-wrap items-center gap-2">{pay.paid_on || "Fecha desconocida"} · {money(pay.amount)}{pay.note ? ` · ${pay.note}` : ""}{!pay.id.startsWith("legacy-") && <><button type="button" className={subtle} onClick={() => setEditingPayment(pay)}>Editar</button><button type="button" className={subtle} disabled={busy} onClick={() => {
+                  if (!window.confirm(`¿Eliminar el cobro de ${money(pay.amount)} del ${pay.paid_on}?`)) return;
+                  void run(async () => { await call("payment_delete", { payment_id: pay.id }, crypto.randomUUID()); setEditingPayment(null); await refresh(); setNotice("Cobro eliminado."); });
+                }}>Eliminar</button></>}</li>)}</ul>}
+                {withholdingsFor(sale, ledger.withholdings).length > 0 && <p>Retención registrada {money(balance.withheld)}{withholdingsFor(sale, ledger.withholdings).some(item => item.withheld_unclassified > 0) ? " · diferencia asumida, pendiente de clasificar con el comprobante" : ""}</p>}
+                {editingPayment && paymentsFor(sale, ledger.payments).some(pay => pay.id === editingPayment.id) && <form key={editingPayment.id} className="grid gap-2 rounded-lg border border-slate-700 p-3" onSubmit={(event) => submit(event, "payment_update", { payment_id: editingPayment.id }, () => setEditingPayment(null))}>
+                  <strong>Editar cobro</strong><div className={grid}><Input label="Monto recibido" name="amount" type="number" required defaultValue={String(editingPayment.amount)} /><Input label="Fecha del cobro" name="paid_on" type="date" required defaultValue={editingPayment.paid_on} max={today} /><Input label="Nota" name="note" defaultValue={editingPayment.note || ""} /></div>
+                  <div className="flex gap-2"><button className={subtle} disabled={busy}>Guardar cambios</button><button type="button" className={subtle} onClick={() => setEditingPayment(null)}>Cancelar</button></div>
                 </form>}
-                {balance.outstanding > 0 && !sale.pos && <section className="grid gap-3 rounded-lg border border-emerald-700 bg-emerald-950/20 p-3">
-                  <div><h3 className="font-semibold">¿Te descontaron una retención?</h3><p className="text-sm text-slate-300">Regístrala aquí por separado del cobro. La nota «retenciones» en el cobro no registra ni descuenta ese valor.</p></div>
-                  <form className={grid} onSubmit={(event) => submit(event, "withholding", sale.legacy ? { legacy_id: sale.id } : { sale_id: sale.id })}>
-                  <Input label="Retención de IVA" name="withheld_vat" type="number" />
-                  <Input label="Retención de impuesto a la renta" name="withheld_income" type="number" />
-                  <Input label="Fecha del comprobante" name="withheld_on" type="date" required defaultValue={today} max={today} />
-                  <Input label="Número del comprobante de retención" name="reference" required />
-                  <Input label="Nota" name="note" />
-                  <button className={`${subtle} self-end`} disabled={busy}>Registrar retención</button>
-                  <p className="text-sm text-slate-300 sm:col-span-2 lg:col-span-3">Regístrala por separado del dinero recibido y solo con base en el comprobante emitido por tu cliente. Si la diferencia entre factura y depósito incluye otros descuentos, no la registres como retención.</p>
-                  </form>
-                </section>}
+                {balance.outstanding > 0 && !sale.pos && <form className="grid gap-3 rounded-lg border border-slate-700 p-3" onSubmit={(event) => {
+                  const retain = new FormData(event.currentTarget).get("retain_remainder") === "on";
+                  submit(event, retain ? "collect_with_remainder" : "payment", sale.legacy ? { legacy_id: sale.id } : { sale_id: sale.id });
+                }}>
+                  <strong>Registrar cobro</strong><div className={grid}><Input label="Monto recibido" name="amount" type="number" required /><Input label="Fecha del cobro" name="paid_on" type="date" required defaultValue={today} max={today} /><Input label="Nota" name="note" /></div>
+                  <label className="flex w-fit items-center gap-2 rounded-lg border border-emerald-700 bg-emerald-950/30 px-3 py-2 font-semibold text-emerald-100"><input className="h-5 w-5 accent-emerald-400" type="checkbox" name="retain_remainder" /> Activar retención: el saldo restante fue retenido</label>
+                  <p className="text-sm text-slate-300">HST marcará la diferencia como retenida, no como efectivo.</p>
+                  <button className={`${subtle} w-fit`} disabled={busy}>Registrar cobro</button>
+                </form>}
                 <div className="grid gap-1 text-sm text-slate-300">
                   <p>Venta neta {money(profit.netSales)} · Costo de productos {money(profit.productCost)} · Ganancia bruta {money(profit.grossProfit)}</p>
                   <p>Gastos asignados {money(profit.expense)} · Contribución neta {money(profit.contribution)} · Margen {profit.margin === null ? "sin datos completos" : `${profit.margin.toFixed(2)}%`}</p>
@@ -427,6 +428,10 @@ export default function AccountingDashboard() {
                   <Input label="Cantidad o fracción asignada" name="qty" type="number" required />
                   <button className={`${subtle} self-end`} disabled={busy}>Asignar costo</button>
                 </form>}
+                {!sale.legacy && !sale.pos && <button type="button" className={`${subtle} w-fit border-rose-700 text-rose-200`} disabled={busy} onClick={() => {
+                  if (!window.confirm(`¿Eliminar la factura ${sale.number}? Se quitarán también sus cobros y retenciones. Esta acción no se puede deshacer.`)) return;
+                  void run(async () => { await call("sale_delete", { sale_id: sale.id }, crypto.randomUUID()); await refresh(); setNotice("Factura eliminada."); });
+                }}>Eliminar factura</button>}
               </div>
             </details>;
           })}
