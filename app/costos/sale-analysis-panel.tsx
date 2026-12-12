@@ -9,7 +9,7 @@ import type { InvoiceSource } from '@/lib/invoice-import';
 
 type Fields=Record<string,string>;
 type Draft={id:string;invoice:string;purchase_order:string;customer:string;dated:string;stage:'prevista'|'realizada';notes:string;lines:Fields[];expenses:Fields[];sources?:InvoiceSource[]};
-type Summary=Pick<SaleAnalysis,'id'|'invoice'|'purchase_order'|'customer'|'dated'|'stage'>;
+type Summary=Pick<SaleAnalysis,'id'|'invoice'|'purchase_order'|'customer'|'dated'|'stage'|'account_sale_id'|'legacy_sale_id'>;
 const fresh=():Draft=>({id:crypto.randomUUID(),invoice:'',purchase_order:'',customer:'',dated:ecuadorDate(),stage:'prevista',notes:'',lines:[],expenses:[]});
 const toFields=(r:object):Fields=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v===null?'':String(v)]));
 const line=(date:string):Fields=>({id:crypto.randomUUID(),product:'',details:'',supplier:'',supplier_ruc:'',reference:'',dated:date,unit:'unidad',pack:'1',qty:'1',buy:'',sell:'',buy_vat:'',sell_vat:'',credit:'',extra:'0',availability:'desconocida',status:'oferta',group_key:''});
@@ -36,8 +36,11 @@ export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord
   async function save(pdf=false){
     if(!draft)return;setBusy(true);setError('');setNotice('');
     try{const analysis=validateSaleAnalysis(draft);const res=await fetch('/api/sale-cost-analyses',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(analysis)});const body=await res.json();if(!res.ok)throw new Error(body.error);
-      setDraft({...analysis,lines:analysis.lines.map(toFields),expenses:analysis.expenses.map(toFields)});setDirty(false);
-      setNotice('Venta guardada, incluidos los productos con compras pendientes. Los costos con proveedor y precio quedan en el historial de comparación.');
+      const saved={...analysis,account_sale_id:body.account_sale_id||null,legacy_sale_id:body.legacy_sale_id||null};
+      setDraft({...saved,lines:saved.lines.map(toFields),expenses:saved.expenses.map(toFields)});setDirty(false);
+      const linked=body.account_sale_id||body.legacy_sale_id?' La factura de venta quedó enlazada con Ventas y cobros.':'';
+      const purchases=body.purchases_added?String(' Se sincronizaron '+body.purchases_added+' línea(s) de compras con Compras y pagos; siguen pendientes hasta que registres el pago.'):'';
+      setNotice('Informe guardado.'+linked+purchases+' Los costos por proveedor también quedan en el historial de comparación.');
       await Promise.all([loadHistory(),onSaved()]);if(pdf)await download(analysis,detailedPDF);
     }catch(e){setError(e instanceof Error?e.message:'No se pudo guardar o descargar.');}finally{setBusy(false);}
   }
@@ -57,7 +60,10 @@ export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord
     <div className={styles.header}><div><h2>Una venta, un informe claro</h2><p>Identifica la factura y su orden de compra. Reúne lo que compraste, a cuánto lo vendes y los gastos de esa operación.</p></div><button disabled={busy||dirty} title={dirty?'Guarda o descarta los cambios primero':''} onClick={()=>{setDraft(fresh());setDirty(false);setError('');setNotice('');}}>+ Nueva venta</button></div>
     {error&&<p className={styles.error} role="alert">{error}</p>}{notice&&<p className={styles.success} role="status">{notice}</p>}
     {draft&&<form onSubmit={e=>{e.preventDefault();void save();}}><fieldset disabled={busy}>
-      <InvoiceImporter key={draft.id} draft={draft} disabled={busy} onApply={next=>change({...draft,...next})}/>
+      <InvoiceImporter key={draft.id} draft={draft} disabled={busy} onApply={next=>{
+        const addedSale=next.sources?.find(s=>s.mode==='venta'&&s.document.documentType==='factura'&&!draft.sources?.some(old=>old.hash===s.hash));
+        change({...draft,...next,...(addedSale?{stage:'realizada' as const}:{})});
+      }}/>
       <h3 className={styles.sectionTitle}>Tu resultado, de un vistazo</h3>
       {totals?<><div className={styles.preview}><div><span>Vendiste sin IVA</span><strong>{money(totals.sell)}</strong></div><div><span>Te costó</span><strong>{money(totals.cost)}</strong></div><div><span>Tu ganancia {draft.stage==='prevista'?'prevista':''}</span><strong className={totals.gain!==null&&totals.gain<0?styles.red:styles.green}>{money(totals.gain)}</strong></div><div><span>Margen</span><strong>{pct(totals.margin)}</strong></div></div>
         <div className={styles.vatSummary}><p>IVA de compras y gastos: <strong>{money(totals.inputVAT)}</strong></p><p>Crédito IVA elegible: <strong>{money(totals.credit)}</strong></p><p>IVA de venta: <strong>{money(totals.outputVAT)}</strong></p><p>Diferencia estimada: <strong>{money(totals.vatBalance)}</strong></p></div>
@@ -89,11 +95,12 @@ export default function SaleAnalysisPanel({records,onSaved}:{records:PriceRecord
       <details className={styles.editorDetails}><summary>Agregar una nota al informe</summary><label>Notas de la operación<textarea rows={3} value={draft.notes} maxLength={4000} onChange={e=>change({...draft,notes:e.target.value})}/></label>
       </details><label className={styles.checkLine}><input type="checkbox" checked={detailedPDF} onChange={e=>setDetailedPDF(e.target.checked)}/>Incluir anexos y detalle completo en el PDF (más páginas)</label><p className={styles.note}>El PDF normal es un resumen claro; una venta sencilla cabe en una hoja.</p>
       <div className={styles.actions}><button disabled={busy}>Guardar venta</button><button type="button" disabled={busy} onClick={()=>void save(true)}>Guardar y descargar PDF</button><button type="button" disabled={busy} className={styles.secondary} onClick={()=>{setDraft(null);setDirty(false);setNotice('');setError('');}}>Cerrar / descartar cambios</button></div>
-      <p className={styles.note}>{dirty?'Tienes cambios sin guardar. ':''}Este informe es interno: no emite una factura al SRI ni registra un cobro. El saldo de IVA corresponde solo a esta operación y es estimado.</p>
+      <p className={styles.note}>{dirty?'Tienes cambios sin guardar. ':''}Al guardar una factura XML de venta como realizada, HST la enlaza con Ventas y cobros. Las facturas XML de compra se comparten con Compras y pagos como pendientes, sin marcar pagos. Este informe no emite una factura al SRI ni registra cobros o pagos.</p>
     </fieldset></form>}
     <h3 className={styles.sectionTitle}>Informes guardados por venta</h3><label>Buscar por factura, orden de compra o cliente<input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Factura 157, OC…"/></label>
-    {loading?<p role="status">Cargando ventas…</p>:filtered.length===0?<p className={styles.note}>Todavía no hay informes para esta búsqueda. Usa «Nueva venta» para preparar el primero.</p>:<div className={styles.tableWrap}><table><thead><tr><th>Factura</th><th>Orden de compra</th><th>Cliente</th><th>Fecha y tipo</th><th>Informe</th></tr></thead><tbody>{filtered.map(h=><tr key={h.id}><td><strong>{h.invoice||'Sin número'}</strong></td><td>{h.purchase_order||'No indicada'}</td><td>{h.customer||'No indicado'}</td><td>{h.dated}<small>{h.stage==='prevista'?'Prevista':'Realizada'}</small></td><td><button type="button" className={styles.secondary} disabled={busy||dirty} onClick={()=>void open(h.id)}>Abrir / editar</button><button type="button" disabled={busy} onClick={()=>void open(h.id,true)}>Descargar PDF</button></td></tr>)}</tbody></table></div>}
+    {loading?<p role="status">Cargando ventas…</p>:filtered.length===0?<p className={styles.note}>Todavía no hay informes para esta búsqueda. Usa «Nueva venta» para preparar el primero.</p>:<div className={styles.tableWrap}><table><thead><tr><th>Factura</th><th>Orden de compra</th><th>Cliente</th><th>Fecha y tipo</th><th>Informe</th></tr></thead><tbody>{filtered.map(h=><tr key={h.id}><td><strong>{h.invoice||'Sin número'}</strong><small>{h.account_sale_id||h.legacy_sale_id?'Enlazada con Ventas y cobros':'Informe independiente'}</small></td><td>{h.purchase_order||'No indicada'}</td><td>{h.customer||'No indicado'}</td><td>{h.dated}<small>{h.stage==='prevista'?'Prevista':'Realizada'}</small></td><td><button type="button" className={styles.secondary} disabled={busy||dirty} onClick={()=>void open(h.id)}>Abrir / editar</button><button type="button" disabled={busy} onClick={()=>void open(h.id,true)}>Descargar PDF</button></td></tr>)}</tbody></table></div>}
     <button type="button" disabled={loading||busy} className={styles.secondary} onClick={()=>void loadHistory()}>Actualizar informes</button>
   </section>;
 }
+
 

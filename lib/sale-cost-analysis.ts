@@ -3,7 +3,7 @@ import { validatePriceRecord, type PriceRecord } from './product-pricing';
 import { sourceSchema, type InvoiceSource } from './invoice-import';
 
 export type SaleExpense = { id:string; description:string; supplier:string; reference:string; net:number|null; vat:number|null; credit:number|null };
-export type SaleAnalysis = {id:string; invoice:string; purchase_order:string; customer:string; dated:string; stage:'prevista'|'realizada'; notes:string; lines:PriceRecord[]; expenses:SaleExpense[];sources?:InvoiceSource[]};
+export type SaleAnalysis = {id:string; invoice:string; purchase_order:string; customer:string; dated:string; stage:'prevista'|'realizada'; notes:string; lines:PriceRecord[]; expenses:SaleExpense[];sources?:InvoiceSource[];account_sale_id?:string|null;legacy_sale_id?:string|null};
 export const rounded = (n:number) => Math.round((n+Number.EPSILON)*100)/100;
 const sum = (values:(number|null)[]) => values.includes(null) ? null : rounded((values as number[]).reduce((a,b)=>a+b,0));
 const add = (...values:(number|null)[]) => sum(values);
@@ -67,6 +67,11 @@ export function validateSaleAnalysis(value:unknown):SaleAnalysis {
   if(new Set(expenses.map(e=>e.id)).size!==expenses.length)throw new Error('Hay gastos duplicados.');
   if(input.sources!==undefined&&(!Array.isArray(input.sources)||input.sources.length>20))throw new Error('Se admiten hasta 20 comprobantes por venta.');
   const sources=(input.sources as unknown[]|undefined)?.map(s=>sourceSchema.parse(s))||[];
-  return {id:text('id'),invoice:text('invoice'),purchase_order:text('purchase_order'),customer:text('customer'),dated,stage,notes:text('notes',4000),lines,expenses,sources};
+  const accountSaleId=input.account_sale_id==null?null:String(input.account_sale_id);
+  const legacySaleId=input.legacy_sale_id==null?null:String(input.legacy_sale_id);
+  if(accountSaleId&&!uuid.test(accountSaleId))throw new Error('Vínculo de factura contable inválido.');
+  if(legacySaleId&&!/^\d{1,18}$/.test(legacySaleId))throw new Error('Vínculo de factura histórica inválido.');
+  return {id:text('id'),invoice:text('invoice'),purchase_order:text('purchase_order'),customer:text('customer'),dated,stage,notes:text('notes',4000),lines,expenses,sources,account_sale_id:accountSaleId,legacy_sale_id:legacySaleId};
 }
+
 
