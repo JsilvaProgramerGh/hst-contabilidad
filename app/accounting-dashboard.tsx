@@ -2,7 +2,7 @@
 
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ecuadorDate, money, paymentsFor, pendingInvoices, periods, rangeFor, saleBalance, saleProfit, startDate,
+import { ecuadorDate, money, paymentsFor, withholdingsFor, pendingInvoices, periods, rangeFor, saleBalance, saleProfit, startDate,
   summarize, type Ledger, type Period, type Range, type Sale } from "@/lib/accounting";
 
 import { normalizeAccountingValues } from "@/lib/decimal-input";
@@ -112,7 +112,8 @@ export default function AccountingDashboard() {
     ["Ventas facturadas", money(summary.gross)], ["Cobros y entradas de caja", money(summary.cashIn)], ["Pagos y salidas de caja", money(summary.cashOut)],
     ["Saldo actual por cobrar", money(summary.outstanding)], ["Saldo actual por pagar", money(summary.payable)],
     ["IVA facturado", money(summary.output)], ["IVA de compras registrado", money(summary.purchaseVAT)],
-    ["IVA de compra pagado (prorrata de caja)", money(summary.paidVAT)], ["Crédito IVA elegible registrado", money(summary.input)], ["IVA estimado · saldo (+) o crédito (−)", money(summary.vatEstimate)],
+    ["IVA de compra pagado (prorrata de caja)", money(summary.paidVAT)], ["Crédito IVA elegible registrado", money(summary.input)],
+    ["Retenciones de IVA recibidas", money(summary.withheldVAT)], ["Retenciones de impuesto a la renta", money(summary.withheldIncome)], ["IVA estimado · saldo (+) o crédito (−)", money(summary.vatEstimate)],
     ["Saldo actual: cuenta principal",money(current?.main??null)],["Saldo actual: caja chica",money(current?.petty??null)],
     ["Capital aportado actual",money(current?.capital??null)],["Reserva actual: capital de trabajo",money(treasury.settings?.working_reserve??null)],
     ["Excedente de caja actual estimado",money(current?.withdrawable??null)],
@@ -290,8 +291,8 @@ export default function AccountingDashboard() {
       <div hidden={tab!=="cash"} className={styles.content}><TreasuryPanel treasury={treasury} ledger={ledger} today={today} submit={submit} busy={busy}/></div>
       <section hidden={tab!=="tax"} className={panel}>
         <div><span className={styles.eyebrow}>DESGLOSE DEL PERÍODO</span><h2>Impuestos e IVA</h2></div>
-        <div className={styles.cards}>{metrics.slice(5,10).map(([label,value])=><article className={styles.metric} key={label}><span>{label}</span><strong>{value}</strong></article>)}</div>
-        <p className={styles.caption}>El IVA se estima con los datos registrados. Los saldos a favor previos y las retenciones quedan fuera del cálculo. La reserva manual de Caja y capital permite apartar el total que aún debas pagar.</p>
+        <div className={styles.cards}>{metrics.slice(5,12).map(([label,value])=><article className={styles.metric} key={label}><span>{label}</span><strong>{value}</strong></article>)}</div>
+        <p className={styles.caption}>El IVA estimado descuenta el crédito elegible de compras y las retenciones de IVA registradas. Registra una retención solo con su comprobante; las retenciones de impuesto a la renta se muestran aparte y no se restan del IVA. Los saldos a favor de períodos anteriores quedan fuera del cálculo.</p>
         <a className={styles.subtle} href="https://www.sri.gob.ec/impuesto-al-valor-agregado-iva" target="_blank" rel="noreferrer">Consultar información del SRI ↗</a>
       </section>
 
@@ -360,7 +361,7 @@ export default function AccountingDashboard() {
           <h2 className="text-xl font-semibold">Facturas del período</h2>
           {!summary.invoiced.length && <p>No hay ventas facturadas en este período.</p>}
           {summary.invoiced.concat(summary.receivableSales.filter((sale) => !summary.invoiced.includes(sale))).map((sale) => {
-            const balance = saleBalance(sale, ledger.payments);
+            const balance = saleBalance(sale, ledger.payments, ledger.withholdings);
             const profit = saleProfit(sale, ledger.purchases, ledger.allocations);
             const status = sale.pos ? "POS · cobro sin confirmar aquí" : balance.outstanding === 0 ? "Pagada" : balance.paid ? "Parcial" : "Pendiente";
             return <details key={(sale.legacy ? "importada-" : "") + sale.id} className="grid gap-2 rounded-lg border border-slate-700 p-3">
@@ -369,7 +370,7 @@ export default function AccountingDashboard() {
                 {sale.legacy && sale.issued < startDate && !historical && <p>Saldo inicial importado.</p>}
                 {sale.customer_ruc && <p>RUC o cédula del cliente: {sale.customer_ruc}</p>}
                 <p>Vencimiento {sale.due || "sin registrar"} · IVA {money(sale.vat)} · Descuento {money(sale.discount)}</p>
-                {!sale.pos && <p>Pagado {money(balance.paid)} · Pendiente {money(balance.outstanding)}</p>}
+                {!sale.pos && <p>Recibido en dinero {money(balance.cashReceived)} · Retenido con comprobante {money(balance.withheld)} · Pendiente por cobrar {money(balance.outstanding)}</p>}
                 {sale.paidFlag && !paymentsFor(sale, ledger.payments).length && <p>Marcada pagada en el registro anterior. Falta fecha de cobro.</p>}
                 {!sale.legacy && !sale.pos && <details className="grid gap-2">
                   <summary className="cursor-pointer text-sm">Actualizar IVA y descuento</summary>
@@ -397,10 +398,20 @@ export default function AccountingDashboard() {
                   <div className="flex gap-2"><button className={button} disabled={busy}>Guardar detalle</button><button type="button" className={subtle} onClick={() => setEdit(null)}>Cancelar</button></div>
                 </form>}
                 {paymentsFor(sale, ledger.payments).length > 0 && <ul className="list-disc pl-5">{paymentsFor(sale, ledger.payments).map((pay) => <li key={pay.id}>{pay.paid_on || "Fecha desconocida"} · {money(pay.amount)} {pay.note}</li>)}</ul>}
+                {withholdingsFor(sale, ledger.withholdings).length > 0 && <div className="rounded-lg border border-slate-700 p-3"><strong>Retenciones registradas</strong><ul className="list-disc pl-5">{withholdingsFor(sale, ledger.withholdings).map((item) => <li key={item.id}>{item.withheld_on} · IVA {money(item.withheld_vat)} · Impuesto a la renta {money(item.withheld_income)}{item.reference ? ` · Comprobante ${item.reference}` : ""}{item.note ? ` · ${item.note}` : ""}</li>)}</ul></div>}
                 {balance.outstanding > 0 && !sale.pos && <form className={grid} onSubmit={(event) => submit(event, "payment", sale.legacy ? { legacy_id: sale.id } : { sale_id: sale.id })}>
                   <Input label="Monto del cobro" name="amount" type="number" required /><Input label="Fecha del cobro" name="paid_on" type="date" required defaultValue={today} max={today} />
                   <Input label="Nota" name="note" /><button className={`${subtle} self-end`} disabled={busy}>Registrar cobro</button>
                 </form>}
+                {balance.outstanding > 0 && !sale.pos && <details className="rounded-lg border border-slate-700 p-3"><summary className="cursor-pointer font-medium">Registrar retención de esta factura</summary><form className={`${grid} mt-3`} onSubmit={(event) => submit(event, "withholding", sale.legacy ? { legacy_id: sale.id } : { sale_id: sale.id })}>
+                  <Input label="Retención de IVA" name="withheld_vat" type="number" />
+                  <Input label="Retención de impuesto a la renta" name="withheld_income" type="number" />
+                  <Input label="Fecha del comprobante" name="withheld_on" type="date" required defaultValue={today} max={today} />
+                  <Input label="Número del comprobante de retención" name="reference" required />
+                  <Input label="Nota" name="note" />
+                  <button className={`${subtle} self-end`} disabled={busy}>Registrar retención</button>
+                  <p className="text-sm text-slate-300 sm:col-span-2 lg:col-span-3">Regístrala por separado del dinero recibido y solo con base en el comprobante emitido por tu cliente. Si la diferencia entre factura y depósito incluye otros descuentos, no la registres como retención.</p>
+                </form></details>}
                 <div className="grid gap-1 text-sm text-slate-300">
                   <p>Venta neta {money(profit.netSales)} · Costo de productos {money(profit.productCost)} · Ganancia bruta {money(profit.grossProfit)}</p>
                   <p>Gastos asignados {money(profit.expense)} · Contribución neta {money(profit.contribution)} · Margen {profit.margin === null ? "sin datos completos" : `${profit.margin.toFixed(2)}%`}</p>
@@ -485,5 +496,6 @@ export default function AccountingDashboard() {
     </div>}
   </main>;
 }
+
 
 

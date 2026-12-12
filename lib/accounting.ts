@@ -19,10 +19,11 @@ export type Payment = {
   id: string; sale_id: string | null; legacy_id: string | null; purchase_id: string | null;
   amount: number; paid_on: string; note: string | null;
 };
+export type Withholding = { id: string; sale_id: string | null; legacy_id: string | null; withheld_vat: number; withheld_income: number; withheld_on: string; reference: string | null; note: string | null };
 export type Allocation = { sale_id: string; line: number | null; purchase_id: string; qty: number };
 export type Movement = { id: string; type: string; amount: number; date: string; description: string };
 export type Share = { id: string; from_date: string | null; to_date: string | null; expires: string; revoked: boolean };
-export type Ledger = { sales: Sale[]; purchases: Purchase[]; payments: Payment[]; allocations: Allocation[]; movements: Movement[]; shares: Share[] };
+export type Ledger = { sales: Sale[]; purchases: Purchase[]; payments: Payment[]; withholdings: Withholding[]; allocations: Allocation[]; movements: Movement[]; shares: Share[] };
 export type Pending = Pick<Sale, "number" | "customer" | "issued" | "due" | "gross" | "lines"> & { paid: number; outstanding: number };
 
 const dateFormatter = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Guayaquil", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -58,29 +59,36 @@ export function paymentsFor(sale: Sale, payments: Payment[]) {
   return payments.filter((pay) => sale.legacy ? pay.legacy_id === sale.id : pay.sale_id === sale.id);
 }
 
-export function saleBalance(sale: Sale, payments: Payment[]) {
-  const all = paymentsFor(sale, payments);
-  const documented = sum(all.map((pay) => pay.amount));
-  const paid = sale.paidFlag
-    ? Math.max(sale.gross, documented) : documented;
-  return { paid, outstanding: Math.max(0, round(sale.gross - paid)) };
+export function withholdingsFor(sale: Sale, withholdings: Withholding[]) {
+  return withholdings.filter((row) => sale.legacy ? row.legacy_id === sale.id : row.sale_id === sale.id);
 }
 
-export function partitionSales(sales: Sale[], payments: Payment[], range: Range, historical: boolean, today: string) {
+export function saleBalance(sale: Sale, payments: Payment[], withholdings: Withholding[] = []) {
+  const all = paymentsFor(sale, payments);
+  const documented = sum(all.map((pay) => pay.amount));
+  const cashReceived = sale.paidFlag
+    ? Math.max(sale.gross, documented) : documented;
+  const withheld = sum(withholdingsFor(sale, withholdings).map((row) => row.withheld_vat + row.withheld_income));
+  const paid = Math.min(sale.gross, round(cashReceived + withheld));
+  return { paid, cashReceived, withheld, outstanding: Math.max(0, round(sale.gross - paid)) };
+}
+
+export function partitionSales(sales: Sale[], payments: Payment[], range: Range, historical: boolean, today: string, withholdings: Withholding[] = []) {
   const scoped = sales.filter((sale) => inRange(sale.issued, range) && sale.issued <= today);
   const invoiced = scoped.filter((sale) => historical || sale.issued >= startDate);
   const receivableSales = scoped.filter((sale) => {
     if (sale.pos) return false;
     if (historical || sale.issued >= startDate) return true;
-    return sale.legacy && sale.issued.startsWith(openingMonth) && saleBalance(sale, payments).outstanding > 0;
+    return sale.legacy && sale.issued.startsWith(openingMonth) && saleBalance(sale, payments, withholdings).outstanding > 0;
   });
   return { invoiced, receivableSales };
 }
 
-export function pendingInvoices(ledger: Pick<Ledger, "sales" | "payments">, range: Range, today: string, historical = false): Pending[] {
-  const { receivableSales } = partitionSales(ledger.sales, ledger.payments, range, historical, today);
+export function pendingInvoices(ledger: Pick<Ledger, "sales" | "payments"> & Partial<Pick<Ledger, "withholdings">>, range: Range, today: string, historical = false): Pending[] {
+  const withholdings = ledger.withholdings ?? [];
+  const { receivableSales } = partitionSales(ledger.sales, ledger.payments, range, historical, today, withholdings);
   return receivableSales.flatMap((sale) => {
-    const balance = saleBalance(sale, ledger.payments);
+    const balance = saleBalance(sale, ledger.payments, withholdings);
     return balance.outstanding > 0 ? [{
       number: sale.number, customer: sale.customer, issued: sale.issued, due: sale.due,
       gross: sale.gross, lines: sale.lines.map(({ line, product, qty }) => ({ line, product, qty })), ...balance,
@@ -114,10 +122,11 @@ export function saleProfit(sale: Sale, purchases: Purchase[], allocations: Alloc
 }
 
 export function summarize(ledger: Ledger, range: Range, historical: boolean, today: string) {
-  const { invoiced, receivableSales } = partitionSales(ledger.sales, ledger.payments, range, historical, today);
+  const { invoiced, receivableSales } = partitionSales(ledger.sales, ledger.payments, range, historical, today, ledger.withholdings);
   const within = (date: string) => date <= today && inRange(date, range) && (historical || date >= startDate);
   const purchases = ledger.purchases.filter((row) => within(row.issued));
   const payments = ledger.payments.filter((row) => within(row.paid_on));
+  const withholdings = ledger.withholdings.filter((row) => within(row.withheld_on));
   const movements = ledger.movements.filter((row) => within(row.date) && row.type !== "PAGO_FACTURA");
   const output = completeSum(invoiced.map((row) => row.vat));
   const input = completeSum(purchases.map(inputCredit));
@@ -129,16 +138,19 @@ export function summarize(ledger: Ledger, range: Range, historical: boolean, tod
     return purchase.vat * row.amount / purchase.gross;
   }));
   return {
-    invoiced, receivableSales, purchases, payments, movements,
+    invoiced, receivableSales, purchases, payments, withholdings, movements,
     gross: sum(invoiced.map((row) => row.gross)),
     cashIn: sum([...payments.filter((row) => !row.purchase_id).map((row) => row.amount),
       ...movements.filter((row) => ["VENTA_DIRECTA", "VENTA_POS", "INGRESO_OTRO"].includes(row.type)).map((row) => row.amount)]),
     cashOut: sum([...payments.filter((row) => row.purchase_id).map((row) => row.amount),
       ...movements.filter((row) => row.type === "GASTO").map((row) => row.amount)]),
-    outstanding: sum(receivableSales.map((row) => saleBalance(row, ledger.payments).outstanding)),
+    withheldVAT: sum(withholdings.map((row) => row.withheld_vat)),
+    withheldIncome: sum(withholdings.map((row) => row.withheld_income)),
+    outstanding: sum(receivableSales.map((row) => saleBalance(row, ledger.payments, ledger.withholdings).outstanding)),
     payable: sum(purchases.map((row) => Math.max(0, round(row.gross - sum(ledger.payments.filter((pay) => pay.purchase_id === row.id).map((pay) => pay.amount)))))),
     output, input, paidVAT, purchaseVAT: completeSum(purchases.map((row) => row.vat)), unclassifiedVAT,
-    vatEstimate: output === null || input === null || unclassifiedVAT ? null : round(output - input),
+    vatEstimate: output === null || input === null || unclassifiedVAT ? null : round(output - input - sum(withholdings.map((row) => row.withheld_vat))),
   };
 }
+
 

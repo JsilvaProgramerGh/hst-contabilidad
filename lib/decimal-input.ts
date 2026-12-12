@@ -12,7 +12,7 @@ export function decimalInput(value: unknown, scale = 2): string {
 
 export function normalizeAccountingValues(values: Record<string, unknown>) {
   const result = { ...values };
-  for (const name of ['gross','vat','discount','amount','opening_main','opening_petty','opening_capital','working_reserve','other_reserve','tax_reserve','qty','eligible']) {
+  for (const name of ['gross','vat','discount','amount','withheld_vat','withheld_income','opening_main','opening_petty','opening_capital','working_reserve','other_reserve','tax_reserve','qty','eligible']) {
     if (Object.hasOwn(result,name)) result[name] = decimalInput(result[name], ['qty','eligible'].includes(name) ? 4 : 2);
   }
   if (Array.isArray(result.lines)) result.lines = result.lines.map(line => {
@@ -24,4 +24,5 @@ export function normalizeAccountingValues(values: Record<string, unknown>) {
   });
   return result;
 }
+
 
