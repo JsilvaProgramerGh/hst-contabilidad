@@ -19,7 +19,7 @@ export type Payment = {
   id: string; sale_id: string | null; legacy_id: string | null; purchase_id: string | null;
   amount: number; paid_on: string; note: string | null;
 };
-export type Withholding = { id: string; sale_id: string | null; legacy_id: string | null; withheld_vat: number; withheld_income: number; withheld_on: string; reference: string | null; note: string | null };
+export type Withholding = { id: string; sale_id: string | null; legacy_id: string | null; withheld_vat: number; withheld_income: number; withheld_unclassified: number; withheld_on: string; reference: string | null; note: string | null };
 export type Allocation = { sale_id: string; line: number | null; purchase_id: string; qty: number };
 export type Movement = { id: string; type: string; amount: number; date: string; description: string };
 export type Share = { id: string; from_date: string | null; to_date: string | null; expires: string; revoked: boolean };
@@ -68,7 +68,7 @@ export function saleBalance(sale: Sale, payments: Payment[], withholdings: Withh
   const documented = sum(all.map((pay) => pay.amount));
   const cashReceived = sale.paidFlag
     ? Math.max(sale.gross, documented) : documented;
-  const withheld = sum(withholdingsFor(sale, withholdings).map((row) => row.withheld_vat + row.withheld_income));
+  const withheld = sum(withholdingsFor(sale, withholdings).map((row) => row.withheld_vat + row.withheld_income + row.withheld_unclassified));
   const paid = Math.min(sale.gross, round(cashReceived + withheld));
   return { paid, cashReceived, withheld, outstanding: Math.max(0, round(sale.gross - paid)) };
 }
