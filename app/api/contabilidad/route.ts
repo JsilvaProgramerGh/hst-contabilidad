@@ -83,8 +83,10 @@ export async function POST(request: Request) {
       throw error;
     }
     return reply(token ? { path: `/reporte/${token}` } : { saved: true });
-  } catch {
-    return reply({ error: "No se pudo completar la operación contable." }, 502);
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message.replace(/\s+/g, " ").slice(0, 240) : "";
+    console.error("[contabilidad] operation failed", cause);
+    return reply({ error: detail ? `No se pudo completar la operación contable: ${detail}` : "No se pudo completar la operación contable." }, 502);
   }
 }
 
